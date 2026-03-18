@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login – ShiftTokens</title>
+  <meta name="description" content="Login to ShiftTokens as a Gig Worker, Investor, or Admin." />
+  <link rel="stylesheet" href="dashboard.css" />
+  <script src="store.js"></script>
+  <style>
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: var(--bg); }
+    .login-bg { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+    .orb { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.3; }
+    .orb1 { width: 500px; height: 500px; background: var(--accent); top: -150px; left: -150px; animation: orbF 10s ease-in-out infinite; }
+    .orb2 { width: 400px; height: 400px; background: var(--accent2); bottom: -120px; right: -100px; animation: orbF 12s ease-in-out infinite reverse; }
+    .orb3 { width: 300px; height: 300px; background: var(--green); top: 40%; left: 50%; animation: orbF 14s ease-in-out infinite; }
+    @keyframes orbF { 0%,100%{transform:translate(0,0)} 50%{transform:translate(30px,-30px)} }
+    .grid-bg { position: fixed; inset: 0; background-image: linear-gradient(rgba(108,99,255,0.04) 1px,transparent 1px),linear-gradient(90deg,rgba(108,99,255,0.04) 1px,transparent 1px); background-size: 56px 56px; }
+    .login-wrap { position: relative; z-index: 1; width: 100%; max-width: 460px; padding: 24px; animation: fadeUp 0.6s ease both; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(30px)} to{opacity:1;transform:translateY(0)} }
+    .login-logo { text-align: center; margin-bottom: 32px; }
+    .login-logo a { font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:26px; display:inline-flex; align-items:center; gap:10px; }
+    .login-logo .li { font-size:28px; background:linear-gradient(135deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .login-card { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 40px; box-shadow: var(--shadow),var(--glow); }
+    .login-title { font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:700; text-align:center; margin-bottom:6px; }
+    .login-sub { font-size:14px; color:var(--text2); text-align:center; margin-bottom:28px; }
+    /* Role tabs */
+    .role-tabs { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 28px; }
+    .role-tab {
+      padding: 12px 8px; border-radius: var(--radius-sm); border: 1.5px solid var(--border2);
+      background: transparent; color: var(--text2); font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: var(--trans); text-align: center;
+      font-family: 'Inter', sans-serif; display:flex; flex-direction:column; align-items:center; gap:4px;
+    }
+    .role-tab .rt-icon { font-size: 22px; }
+    .role-tab:hover { border-color: var(--accent); color: var(--text); }
+    .role-tab.active { border-color: var(--accent); background: rgba(108,99,255,0.12); color: var(--accent); }
+    .role-tab.active-investor { border-color: var(--accent2); background: rgba(0,212,255,0.08); color: var(--accent2); }
+    .role-tab.active-admin    { border-color: var(--orange); background: rgba(255,140,66,0.08); color: var(--orange); }
+    /* Form */
+    .form-group { margin-bottom: 16px; }
+    .form-label { font-size: 13px; font-weight: 500; color: var(--text2); margin-bottom: 6px; display:block; }
+    .form-input {
+      width: 100%; background: rgba(255,255,255,0.04); border: 1.5px solid var(--border2);
+      border-radius: var(--radius-sm); padding: 13px 16px; color: var(--text);
+      font-size: 14px; font-family:'Inter',sans-serif; outline: none; transition: var(--trans);
+    }
+    .form-input:focus { border-color: var(--accent); background: rgba(108,99,255,0.05); }
+    .form-input::placeholder { color: var(--text3); }
+    .input-hint { font-size:12px; color:var(--text3); margin-top:4px; }
+    .error-msg { background: rgba(255,77,106,0.1); border: 1px solid rgba(255,77,106,0.3); border-radius:var(--radius-sm); padding:10px 14px; font-size:13px; color:var(--red); margin-bottom:16px; display:none; }
+    .error-msg.show { display: block; animation: fadeUp 0.3s ease; }
+    .btn-login { width:100%; margin-top:8px; padding:14px; font-size:15px; border-radius:var(--radius-sm); }
+    .demo-accounts { margin-top: 24px; border-top: 1px solid var(--border2); padding-top: 20px; }
+    .demo-title { font-size: 12px; color: var(--text3); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+    .demo-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .demo-chip {
+      background: rgba(108,99,255,0.08); border: 1px solid var(--border); border-radius: 20px;
+      padding: 5px 14px; font-size: 12px; cursor: pointer; transition: var(--trans); color: var(--text2);
+    }
+    .demo-chip:hover { border-color: var(--accent); color: var(--text); }
+    .back-link { text-align:center; margin-top:20px; font-size:13px; color:var(--text2); }
+    .back-link a { color:var(--accent); font-weight:600; }
+    /* Role hint panel */
+    .role-hint { background: rgba(108,99,255,0.06); border:1px solid rgba(108,99,255,0.15); border-radius:var(--radius-sm); padding:12px 16px; margin-bottom:20px; font-size:13px; color:var(--text2); }
+    .role-hint strong { color:var(--text); }
+  </style>
+</head>
+<body>
+  <div class="login-bg">
+    <div class="orb orb1"></div>
+    <div class="orb orb2"></div>
+    <div class="orb orb3"></div>
+  </div>
+  <div class="grid-bg"></div>
+
+  <div class="login-wrap">
+    <div class="login-logo">
+      <a href="index.html">
+        <span class="li">⬡</span> ShiftTokens
+      </a>
+    </div>
+
+    <div class="login-card">
+      <div class="login-title">Welcome back 👋</div>
+      <p class="login-sub">Sign in to your account</p>
+
+      <!-- Role tabs -->
+      <div class="role-tabs">
+        <button class="role-tab active" id="tab-worker" onclick="switchRole('worker')">
+          <span class="rt-icon">🛵</span> Worker
+        </button>
+        <button class="role-tab" id="tab-investor" onclick="switchRole('investor')">
+          <span class="rt-icon">💼</span> Investor
+        </button>
+        <button class="role-tab" id="tab-admin" onclick="switchRole('admin')">
+          <span class="rt-icon">🛡️</span> Admin
+        </button>
+      </div>
+
+      <!-- Role description -->
+      <div class="role-hint" id="roleHint">
+        <strong>Gig Worker</strong> — List your shifts and receive instant upfront payments.
+      </div>
+
+      <!-- Error -->
+      <div class="error-msg" id="errorMsg">Invalid username or password. Please try again.</div>
+
+      <!-- Form -->
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <input type="hidden" id="roleInput" value="worker" />
+        <div class="form-group">
+          <label class="form-label" for="username">Username</label>
+          <input class="form-input" type="text" id="username" placeholder="Enter your username" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input class="form-input" type="password" id="password" placeholder="Enter your password" required autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-login full-w" id="loginBtn">Sign In</button>
+      </form>
+
+      <!-- Demo credentials -->
+      <div class="demo-accounts">
+        <div class="demo-title">Quick demo login</div>
+        <div class="demo-chips" id="demoChips"></div>
+      </div>
+    </div>
+
+    <div class="back-link">
+      <a href="index.html">← Back to homepage</a>
+    </div>
+  </div>
+
+  <script src="auth.js"></script>
+  <script>
+    let currentRole = 'worker';
+
+    const roleHints = {
+      worker:   '<strong>Gig Worker</strong> — List your shifts and receive instant upfront payments.',
+      investor: '<strong>Investor</strong> — Browse available shifts and earn returns on your investments.',
+      admin:    '<strong>Admin</strong> — Manage users, monitor shifts, and oversee the platform.',
+    };
+    const demoData = {
+      worker:   [['ramesh','worker123'],['priya','worker123']],
+      investor: [['arjun','invest123'],['sneha','invest123']],
+      admin:    [['admin','admin123']],
+    };
+
+    // If already logged in, redirect
+    const sess = getSession();
+    if (sess) window.location.href = dashboardFor(sess.role);
+
+    function switchRole(role) {
+      currentRole = role;
+      document.getElementById('roleInput').value = role;
+      document.getElementById('username').value = '';
+      document.getElementById('password').value = '';
+      document.getElementById('errorMsg').classList.remove('show');
+      document.getElementById('roleHint').innerHTML = roleHints[role];
+
+      // Update tab styling
+      ['worker','investor','admin'].forEach(r => {
+        const t = document.getElementById(`tab-${r}`);
+        t.className = 'role-tab';
+        if (r === role) {
+          t.classList.add('active');
+          if (role === 'investor') t.classList.add('active-investor');
+          if (role === 'admin')    t.classList.add('active-admin');
+        }
+      });
+
+      renderDemoChips(role);
+    }
+
+    function renderDemoChips(role) {
+      const wrap = document.getElementById('demoChips');
+      wrap.innerHTML = '';
+      (demoData[role] || []).forEach(([u, p]) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'demo-chip';
+        chip.textContent = `${u} / ${p}`;
+        chip.onclick = () => {
+          document.getElementById('username').value = u;
+          document.getElementById('password').value = p;
+        };
+        wrap.appendChild(chip);
+      });
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const btn = document.getElementById('loginBtn');
+      btn.textContent = 'Signing in…';
+      btn.disabled = true;
+
+      const u    = document.getElementById('username').value.trim().toLowerCase();
+      const p    = document.getElementById('password').value;
+      const role = document.getElementById('roleInput').value;
+
+      setTimeout(() => {
+        const result = login(role, u, p);
+        if (result.ok) {
+          if (result.kyc) {
+            // Investor with pending KYC – still allow in but show note
+            const errEl = document.getElementById('errorMsg');
+            errEl.style.background = 'rgba(255,140,66,0.1)';
+            errEl.style.borderColor = 'rgba(255,140,66,0.3)';
+            errEl.style.color = 'var(--orange)';
+            errEl.textContent = '⏳ Your KYC is pending approval. You can browse but not invest yet.';
+            errEl.classList.add('show');
+          }
+          btn.textContent = '✅ Redirecting…';
+          setTimeout(() => window.location.href = dashboardFor(role), result.kyc ? 1500 : 600);
+        } else {
+          const errEl = document.getElementById('errorMsg');
+          errEl.textContent = result.error || 'Invalid credentials.';
+          errEl.classList.add('show');
+          btn.textContent = 'Sign In';
+          btn.disabled = false;
+        }
+      }, 700);
+    }
+
+    // Init
+    renderDemoChips('worker');
+  </script>
+</body>
+</html>

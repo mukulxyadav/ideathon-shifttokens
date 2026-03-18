@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Worker Dashboard – ShiftTokens</title>
+  <link rel="stylesheet" href="dashboard.css" />
+  <style>
+    /* ── Worker-specific styles ──────────────────────────────────────────── */
+    .form-group{margin-bottom:16px;}
+    .form-label{font-size:13px;font-weight:500;color:var(--text2);margin-bottom:6px;display:block;}
+    .form-input{width:100%;background:rgba(255,255,255,0.04);border:1.5px solid var(--border2);border-radius:var(--radius-sm);padding:12px 16px;color:var(--text);font-size:14px;font-family:'Inter',sans-serif;outline:none;transition:var(--trans);}
+    .form-input:focus{border-color:var(--accent);background:rgba(108,99,255,0.05);}
+    .form-input::placeholder{color:var(--text3);}
+
+    /* ── Timer Card ──────────────────────────────────────────────────────── */
+    .timer-card{background:linear-gradient(135deg,rgba(0,229,160,0.08),rgba(108,99,255,0.08));border:1px solid rgba(0,229,160,0.25);border-radius:var(--radius);padding:28px;margin-bottom:28px;display:flex;align-items:center;gap:28px;flex-wrap:wrap;}
+    .timer-icon{width:64px;height:64px;background:rgba(0,229,160,0.12);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:32px;flex-shrink:0;}
+    .timer-body{flex:1;}
+    .timer-label{font-size:12px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;font-weight:700;margin-bottom:4px;}
+    .timer-name{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;margin-bottom:8px;}
+    .timer-display{font-family:'Space Grotesk',sans-serif;font-size:40px;font-weight:700;color:var(--green);letter-spacing:2px;margin-bottom:4px;transition:color .3s;}
+    .timer-earn{font-size:14px;color:var(--text2);}
+    .timer-earn strong{color:var(--green);font-size:18px;}
+    .timer-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;}
+    .timer-btn{padding:10px 20px;border-radius:50px;font-size:13px;font-weight:700;cursor:pointer;border:none;font-family:'Inter',sans-serif;transition:var(--trans);}
+    .timer-btn-pause{background:rgba(255,140,66,0.15);border:1px solid rgba(255,140,66,0.35);color:var(--orange);}
+    .timer-btn-pause:hover{background:rgba(255,140,66,0.25);}
+    .timer-btn-complete{background:linear-gradient(135deg,var(--green),#00b07a);color:#000;font-weight:800;}
+    .timer-btn-complete:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(0,229,160,0.4);}
+    .pulse-dot{width:10px;height:10px;background:var(--green);border-radius:50%;animation:pulseDot 1.8s ease-in-out infinite;display:inline-block;margin-right:6px;}
+    @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
+
+    /* ── Achievement badges ───────────────────────────────────────────────── */
+    .achievement-strip{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:28px;}
+    .ach-badge{background:var(--bg3);border:1px solid var(--border2);border-radius:12px;padding:14px 18px;display:flex;align-items:center;gap:10px;transition:var(--trans);}
+    .ach-badge:hover{border-color:var(--accent);box-shadow:var(--glow);}
+    .ach-badge.unlocked{border-color:rgba(0,229,160,0.35);background:rgba(0,229,160,0.06);}
+    .ach-badge.locked{opacity:.45;}
+    .ach-icon{font-size:24px;}
+    .ach-name{font-size:12px;font-weight:700;color:var(--text);}
+    .ach-desc{font-size:11px;color:var(--text3);}
+
+    /* ── Canvas chart ────────────────────────────────────────────────────── */
+    .chart-container{position:relative;height:180px;margin:8px 0;}
+    canvas{width:100%;height:100%;}
+
+    /* ── Reliability ring ────────────────────────────────────────────────── */
+    .rel-ring-wrap{display:flex;flex-direction:column;align-items:center;gap:8px;}
+    .rel-ring{position:relative;width:90px;height:90px;}
+    .rel-ring svg{transform:rotate(-90deg);}
+    .rel-ring-val{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--green);}
+    .rel-ring-label{font-size:12px;color:var(--text2);font-weight:600;}
+
+    /* ── Shift card ──────────────────────────────────────────────────────── */
+    .shift-card{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:20px;transition:var(--trans);display:flex;flex-direction:column;gap:12px;}
+    .shift-card:hover{border-color:var(--border);box-shadow:var(--glow);}
+    .sc-name{font-weight:700;font-size:15px;}
+    .sc-meta{font-size:12px;color:var(--text2);}
+
+    /* ── Notif overlay ───────────────────────────────────────────────────── */
+    .tok-overlay,.completeDlg{position:fixed;inset:0;background:rgba(0,0,0,0.75);backdrop-filter:blur(8px);z-index:9999;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:var(--trans);}
+    .tok-overlay.open,.completeDlg.open{opacity:1;visibility:visible;}
+    .tok-modal,.complete-modal{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-lg);padding:40px;max-width:440px;width:90%;position:relative;transform:translateY(20px) scale(.97);transition:var(--trans);box-shadow:var(--shadow),var(--glow);}
+    .tok-overlay.open .tok-modal,.completeDlg.open .complete-modal{transform:none;}
+    .tok-close{position:absolute;top:14px;right:14px;background:rgba(255,255,255,0.06);border:1px solid var(--border2);border-radius:50%;width:30px;height:30px;cursor:pointer;color:var(--text2);display:flex;align-items:center;justify-content:center;font-size:14px;transition:var(--trans);}
+    .tok-close:hover{background:rgba(255,77,106,0.1);color:var(--red);}
+    .tok-summary{background:rgba(108,99,255,0.06);border:1px solid rgba(108,99,255,0.15);border-radius:var(--radius-sm);padding:16px;margin:16px 0;}
+    .tok-row{display:flex;justify-content:space-between;font-size:14px;padding:5px 0;}
+    .tok-row span{color:var(--text2);}
+
+    /* ── Success animation ───────────────────────────────────────────────── */
+    .success-anim{text-align:center;padding:20px 0;}
+    .success-anim .checkmark{font-size:60px;animation:bounceIn .5s cubic-bezier(0.68,-0.55,0.27,1.55) both;}
+    @keyframes bounceIn{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+    .balance-flash{animation:balFlash 1.5s ease;}
+    @keyframes balFlash{0%,100%{color:var(--green)}50%{color:#fff;text-shadow:0 0 20px var(--green)}}
+    .notif{padding:14px 18px;border-radius:var(--radius-sm);font-size:13px;margin-bottom:16px;font-weight:500;}
+    .notif-success{background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.25);color:var(--green);}
+    .notif-error{background:rgba(255,77,106,0.08);border:1px solid rgba(255,77,106,0.25);color:var(--red);}
+
+    /* ── Live earnings ticker on overview ────────────────────────────────── */
+    .live-earn{font-family:'Space Grotesk',sans-serif;font-size:36px;font-weight:800;color:var(--green);transition:all .4s;}
+    .live-earn.tick{animation:tickUp .3s ease;}
+    @keyframes tickUp{0%{transform:translateY(4px);opacity:.6}100%{transform:translateY(0);opacity:1}}
+
+    /* Balance pill */
+    .balance-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.3);border-radius:50px;padding:6px 18px;font-size:14px;font-weight:700;color:var(--green);}
+    .complete-btn{background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.3);color:var(--green);padding:6px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;transition:var(--trans);font-family:'Inter',sans-serif;}
+    .complete-btn:hover{background:rgba(0,229,160,0.2);}
+  </style>
+</head>
+<body>
+  <div id="topbar"></div>
+  <nav class="sidebar">
+    <div class="sidebar-label">Menu</div>
+    <div class="nav-item active" onclick="showTab('overview')"><span class="ni-icon">🏠</span> Overview</div>
+    <div class="nav-item" onclick="showTab('shifts')"><span class="ni-icon">📋</span> My Shifts</div>
+    <div class="nav-item" onclick="showTab('tokenize')"><span class="ni-icon">⬡</span> Tokenize Shift</div>
+    <div class="nav-item" onclick="showTab('earnings')"><span class="ni-icon">💰</span> Earnings</div>
+    <div class="nav-item" onclick="showTab('history')"><span class="ni-icon">📜</span> History</div>
+    <div class="sidebar-label">Community</div>
+    <div class="nav-item" onclick="location.href='feed.html'"><span class="ni-icon">🗣️</span> Community Feed</div>
+    <div class="sidebar-label">Account</div>
+    <div class="nav-item" onclick="showTab('profile')"><span class="ni-icon">👤</span> Profile</div>
+    <div class="nav-item" onclick="logout()"><span class="ni-icon">🚪</span> Logout</div>
+  </nav>
+  <main class="main-content" id="mainContent"></main>
+
+  <!-- Tokenize Quick Modal -->
+  <div class="tok-overlay" id="tokOverlay">
+    <div class="tok-modal">
+      <button class="tok-close" onclick="closeModal()">✕</button>
+      <div style="font-size:20px;font-weight:700;margin-bottom:4px">⬡ Tokenize Shift</div>
+      <div style="font-size:13px;color:var(--text2);margin-bottom:16px" id="tokShiftLabel">—</div>
+      <div style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--text2);margin-bottom:6px">
+          <span>% to Tokenize</span><span style="font-size:18px;font-weight:700;color:var(--accent)" id="modalPct">20%</span>
+        </div>
+        <input type="range" min="5" max="80" value="20" id="modalSlider" oninput="updateModal()" style="width:100%;accent-color:var(--accent);" />
+      </div>
+      <div class="tok-summary">
+        <div class="tok-row"><span>Expected Earning</span><strong id="m-earn">—</strong></div>
+        <div class="tok-row"><span>% Tokenized</span><strong id="m-pct">—</strong></div>
+        <div class="tok-row"><span>Platform Fee (2%)</span><strong id="m-fee">—</strong></div>
+        <div class="tok-row"><span style="color:var(--green);font-weight:700">💰 Upfront Payout</span><strong id="m-upfront" style="color:var(--green);font-size:20px">—</strong></div>
+      </div>
+      <div id="modalError" style="display:none" class="notif notif-error"></div>
+      <div id="modalSuccess" style="display:none" class="notif notif-success"></div>
+      <button class="btn btn-primary full-w" id="modalConfirmBtn" onclick="confirmModal()">⚡ Get Cash Instantly</button>
+    </div>
+  </div>
+
+  <!-- Shift Complete Dialog -->
+  <div class="completeDlg" id="completeDlg">
+    <div class="complete-modal">
+      <div class="success-anim"><div class="checkmark">🎉</div></div>
+      <div style="text-align:center;font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;margin-bottom:8px">Shift Complete!</div>
+      <div style="text-align:center;color:var(--text2);font-size:14px;margin-bottom:20px" id="completeMsg">—</div>
+      <div class="tok-summary">
+        <div class="tok-row"><span>Actual Earning</span><strong id="cd-actual">—</strong></div>
+        <div class="tok-row"><span>Your Share (non-tokenized %)</span><strong id="cd-yours">—</strong></div>
+        <div class="tok-row"><span>Investor Portion</span><strong id="cd-inv">—</strong></div>
+        <div class="tok-row"><span style="color:var(--green);font-weight:700">💰 Credited to Wallet</span><strong id="cd-credit" style="color:var(--green);font-size:20px">—</strong></div>
+      </div>
+      <button class="btn btn-primary full-w" style="margin-top:8px" onclick="closeDlg()">View Dashboard</button>
+    </div>
+  </div>
+
+  <script src="store.js"></script>
+  <script src="auth.js"></script>
+  <script src="notifications.js"></script>
+  <script>
+  let SESSION = requireAuth('worker');
+  if (!SESSION) throw new Error('Not authenticated');
+
+  // Inject bell into topbar
+  function renderTopbarWorker(s) {
+    const bar = document.getElementById('topbar');
+    bar.innerHTML = `
+      <a href="index.html" class="tb-logo"><span class="tb-logo-icon">⬡</span> ShiftTokens</a>
+      <div style="margin-left:16px;display:flex;align-items:center;gap:6px;background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.25);padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;color:var(--green)">
+        <span class="pulse-dot" style="width:6px;height:6px;background:var(--green);border-radius:50%;display:inline-block;animation:pulseDot 2s infinite"></span> Web3 API Sync
+      </div>
+      <div class="tb-right">
+        ${renderBellIcon(s.username)}
+        <span class="tb-avatar">${s.avatar}</span>
+        <span class="tb-name">${s.name}</span>
+        <span class="tb-role-badge tb-role-${s.role}">Worker</span>
+        <button class="tb-logout" onclick="logout()">Logout</button>
+      </div>`;
+  }
+  renderTopbarWorker(SESSION.data);
+
+  // ── Timer state ──────────────────────────────────────────────────────────
+  const TIMER_KEY  = 'st_timer_' + SESSION.username;
+  let timerInterval = null;
+
+  function getTimer() {
+    try { return JSON.parse(localStorage.getItem(TIMER_KEY)); } catch { return null; }
+  }
+  function setTimer(data) { localStorage.setItem(TIMER_KEY, JSON.stringify(data)); }
+  function clearTimer()   { localStorage.removeItem(TIMER_KEY); }
+
+  function startShiftTimer(shiftId) {
+    const shift = Store_getShift(shiftId);
+    if (!shift) return;
+    setTimer({ shiftId, shiftName: shift.name, estimatedEarning: shift.estimatedEarning, startedAt: Date.now(), paused: false, pausedMs: 0, lastPause: null });
+    const s = Store_get();
+    if (s.shifts[shiftId]) { s.shifts[shiftId].status = 'active'; Store_save(s); }
+    showTab('overview');
+    showToast('success', '🛵 Shift Started!', `"${shift.name}" timer is now running. Earnings tracking live.`);
+    Notif_push(SESSION.username, 'success', '🛵 Shift Started', `"${shift.name}" is now active. Complete it to release investor returns.`);
+  }
+
+  function elapsedMs(t) {
+    if (!t) return 0;
+    const raw = Date.now() - t.startedAt - (t.pausedMs || 0);
+    return t.paused ? (t.lastPause - t.startedAt - (t.pausedMs||0)) : Math.max(0, raw);
+  }
+
+  function formatTime(ms) {
+    const s = Math.floor(ms / 1000);
+    const h = String(Math.floor(s / 3600)).padStart(2,'0');
+    const m = String(Math.floor((s % 3600) / 60)).padStart(2,'0');
+    const sc = String(s % 60).padStart(2,'0');
+    return `${h}:${m}:${sc}`;
+  }
+
+  function liveEarning(t) {
+    const ms = elapsedMs(t);
+    const shiftDurationMs = 3 * 60 * 60 * 1000; // assume 3hr shift
+    const pct = Math.min(1, ms / shiftDurationMs);
+    return (t.estimatedEarning * (1 - (Store_getShift(t.shiftId)?.tokenizedPct||20)/100) * pct).toFixed(2);
+  }
+
+  function tickTimer() {
+    const t = getTimer();
+    if (!t || t.paused) return;
+    const el = document.getElementById('timerDisplay');
+    const earn = document.getElementById('timerEarn');
+    if (el) el.textContent = formatTime(elapsedMs(t));
+    if (earn) earn.innerHTML = `Live earnings: <strong>₹${liveEarning(t)}</strong>`;
+  }
+
+  function pauseTimer() {
+    const t = getTimer();
+    if (!t) return;
+    if (t.paused) {
+      t.pausedMs = (t.pausedMs||0) + (Date.now() - t.lastPause);
+      t.paused = false; t.lastPause = null;
+    } else {
+      t.paused = true; t.lastPause = Date.now();
+    }
+    setTimer(t);
+    renderTab('overview');
+  }
+
+  function completeShiftFromTimer() {
+    const t = getTimer();
+    if (!t) return;
+    const actual = Math.round(t.estimatedEarning * (0.9 + Math.random() * 0.2));
+    const result = Store_completeShift(t.shiftId, actual);
+    if (!result.ok) return;
+    clearTimer();
+    clearInterval(timerInterval);
+    timerInterval = null;
+
+    const shift = Store_getShift(t.shiftId);
+    const tokPct = shift?.tokenizedPct || 20;
+    const workerShare = Math.round(actual * (100 - tokPct) / 100);
+    const invShare = actual - workerShare;
+
+    document.getElementById('cd-actual').textContent  = fmt(actual);
+    document.getElementById('cd-yours').textContent   = `${100-tokPct}% = ${fmt(workerShare)}`;
+    document.getElementById('cd-inv').textContent     = `${tokPct}% = ${fmt(invShare)}`;
+    document.getElementById('cd-credit').textContent  = fmt(workerShare);
+    document.getElementById('completeMsg').textContent = `You earned ${fmt(actual)} on your "${t.shiftName}" shift!`;
+    document.getElementById('completeDlg').classList.add('open');
+
+    SESSION = requireAuth('worker');
+    showToast('success', '🏆 Shift Settled!', `₹${workerShare} has been added to your wallet!`);
+    Notif_push(SESSION.username, 'success', '🏆 Shift Settled', `You earned ${fmt(actual)} — ${fmt(workerShare)} added to your wallet!`);
+    // Re-render bell count
+    renderTopbarWorker(SESSION.data);
+  }
+
+  function closeDlg() {
+    document.getElementById('completeDlg').classList.remove('open');
+    showTab('overview');
+    SESSION = requireAuth('worker');
+  }
+
+  // ── Tab switching ────────────────────────────────────────────────────────
+  function showTab(name) {
+    SESSION = requireAuth('worker');
+    if (!SESSION) return;
+    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(el => {
+      if (el.textContent.trim().toLowerCase().includes(name)) el.classList.add('active');
+    });
+    renderTab(name);
+    clearInterval(timerInterval);
+    if (name === 'overview' && getTimer() && !getTimer()?.paused) {
+      timerInterval = setInterval(tickTimer, 1000);
+    }
+  }
+
+  function renderTab(name) {
+    const u  = SESSION.data;
+    const mc = document.getElementById('mainContent');
+    if (name === 'overview')  mc.innerHTML = renderOverview(u);
+    if (name === 'shifts')    mc.innerHTML = renderShifts(u);
+    if (name === 'tokenize')  mc.innerHTML = renderTokenizeForm();
+    if (name === 'earnings')  mc.innerHTML = renderEarnings(u);
+    if (name === 'history')   mc.innerHTML = renderHistory(u);
+    if (name === 'profile')   mc.innerHTML = renderProfile(u);
+    if (name === 'overview')  { drawWeeklyChart(); if (getTimer()) initTopTimer(); }
+  }
+
+  // ── OVERVIEW ─────────────────────────────────────────────────────────────
+  function renderOverview(u) {
+    const myShifts  = Store_getShifts(s => s.workerId === u.username);
+    const active    = myShifts.filter(s => ['listing','funding','active'].includes(s.status));
+    const completed = myShifts.filter(s => s.status === 'completed');
+    const myTxns    = Store_getTransactions(t => t.to === u.username).slice(0,4);
+    const t         = getTimer();
+    const streakDays = Math.min(7, completed.length || 1);
+
+    return `
+      <div class="page-title">Good ${getGreeting()}, ${u.name.split(' ')[0]}! 👋</div>
+      <p class="page-sub">Your account is live and earning.</p>
+
+      ${t ? `
+      <div class="timer-card" id="timerCard">
+        <div class="timer-icon">${t.paused ? '⏸️' : '🛵'}</div>
+        <div class="timer-body">
+          <div class="timer-label"><span class="pulse-dot" ${t.paused?'style="background:var(--orange)"':''}></span>${t.paused?'SHIFT PAUSED':'SHIFT IN PROGRESS'}</div>
+          <div class="timer-name">${t.shiftName}</div>
+          <div class="timer-display" id="timerDisplay">${formatTime(elapsedMs(t))}</div>
+          <div class="timer-earn" id="timerEarn">Live earnings: <strong>₹${liveEarning(t)}</strong></div>
+          <div class="timer-actions">
+            <button class="timer-btn timer-btn-pause" onclick="pauseTimer()">${t.paused?'▶  Resume':'⏸  Pause'}</button>
+            <button class="timer-btn timer-btn-complete" onclick="completeShiftFromTimer()">✓ Complete Shift</button>
+          </div>
+        </div>
+      </div>` : ''}
+
+      <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap">
+        <div class="balance-pill">💰 Balance: <span id="liveBal">${fmt(u.balance||0)}</span></div>
+        <div class="balance-pill" style="background:rgba(108,99,255,0.1);border-color:rgba(108,99,255,0.3);color:var(--accent)">🔥 ${streakDays}-day Streak</div>
+        <div class="balance-pill" style="background:rgba(0,212,255,0.08);border-color:rgba(0,212,255,0.2);color:var(--accent2)">⬡ ${u.tokensSold||0} Shifts Tokenized</div>
+      </div>
+
+      ${renderAchievements(u)}
+
+      <div class="stat-row stat-cols-4">
+        <div class="stat-card"><div class="sc-label">💰 Wallet Balance</div><div class="sc-value gr" id="balCard">${fmt(u.balance||0)}</div><div class="sc-trend up">↑ Updated live</div></div>
+        <div class="stat-card"><div class="sc-label">⬡ Upfront Received</div><div class="sc-value">${fmt(u.upfrontReceived||0)}</div><div class="sc-trend up">Via tokenization</div></div>
+        <div class="stat-card"><div class="sc-label">⭐ Rating</div><div class="sc-value">${u.rating}</div><div class="sc-trend up">Top 5% of workers</div></div>
+        <div class="stat-card"><div class="sc-label">📦 Completed</div><div class="sc-value">${myShifts.filter(s=>s.status==='completed').length}</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📊 Weekly Earnings</div></div>
+          <div class="chart-container"><canvas id="weeklyChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Upcoming Shifts</div><button class="btn btn-primary btn-sm" onclick="showTab('tokenize')">+ Tokenize</button></div>
+          ${active.length === 0
+            ? '<p style="color:var(--text3);font-size:14px">No active shifts. Tokenize a new one!</p>'
+            : `<div class="table-wrap"><table>
+                <thead><tr><th>Shift</th><th>Est.</th><th>Funded</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>${active.map(sh => `
+                  <tr>
+                    <td><div class="avatar-chip"><div class="avatar-emoji">🛵</div><div>${sh.name}</div></div></td>
+                    <td><strong>${fmt(sh.estimatedEarning)}</strong></td>
+                    <td>${sh.fundingPct}%</td>
+                    <td>${statusBadge(sh.status)}</td>
+                    <td>${sh.status==='active'&&!getTimer()
+                      ? `<button class="complete-btn" onclick="startShiftTimer('${sh.id}')">▶ Start</button>`
+                      : sh.status==='listing'
+                        ? `<button class="btn btn-outline btn-sm" onclick="openModal('${sh.id}',${sh.estimatedEarning},'${sh.name}')">Tokenize</button>`
+                        : sh.status==='funding'
+                          ? `<button class="complete-btn" onclick="startShiftTimer('${sh.id}')">▶ Start Shift</button>`
+                          : '<span style="font-size:12px;color:var(--text3)">Running…</span>'
+                    }</td>
+                  </tr>`).join('')}
+                </tbody></table></div>`}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title">Recent Transactions</div></div>
+        ${myTxns.length===0
+          ? '<p style="color:var(--text3);font-size:14px">None yet.</p>'
+          : myTxns.map(t => `
+            <div class="activity-item">
+              <div class="act-icon ${t.type==='upfront'?'act-blue':'act-green'}">${t.type==='upfront'?'⬡':'💸'}</div>
+              <div class="act-body"><div class="act-title">${t.desc}</div><div class="act-time">${t.time}</div></div>
+              <div class="act-amount gr">+${fmt(t.amount)}</div>
+            </div>`).join('')}
+      </div>`;
+  }
+
+  // ── Achievements ──────────────────────────────────────────────────────────
+  function renderAchievements(u) {
+    const completed  = Store_getShifts(s => s.workerId===u.username && s.status==='completed').length;
+    const tokenized  = u.tokensSold || 0;
+    const bal        = u.balance || 0;
+    const achs = [
+      { icon:'🚀', name:'First Token',    desc:'Tokenize your first shift',               unlocked: tokenized>=1 },
+      { icon:'⚡', name:'Speed Earner',   desc:'Complete 3+ shifts',                      unlocked: completed>=3 },
+      { icon:'💎', name:'Diamond Worker', desc:'Earn ₹10,000+',                           unlocked: bal>=10000  },
+      { icon:'🔟', name:'Ten Tokenized',  desc:'Sell 10 shift tokens',                    unlocked: tokenized>=10 },
+      { icon:'🌟', name:'Top Rated',      desc:'Maintain 4.5+ rating',                   unlocked: (u.rating||0)>=4.5 },
+      { icon:'🏆', name:'Power Seller',   desc:'Tokenize 25+ shifts',                    unlocked: tokenized>=25 },
+    ];
+    return `
+      <div style="margin-bottom:20px">
+        <div style="font-size:14px;font-weight:600;color:var(--text2);margin-bottom:12px">🏅 Achievements (${achs.filter(a=>a.unlocked).length}/${achs.length} unlocked)</div>
+        <div class="achievement-strip">
+          ${achs.map(a=>`
+            <div class="ach-badge ${a.unlocked?'unlocked':'locked'}" title="${a.desc}">
+              <div class="ach-icon">${a.icon}</div>
+              <div><div class="ach-name">${a.name}</div><div class="ach-desc">${a.desc}</div></div>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  // ── MY SHIFTS ─────────────────────────────────────────────────────────────
+  function renderShifts(u) {
+    const all = Store_getShifts(s => s.workerId === u.username);
+    return `
+      <div class="page-title">My Shifts</div>
+      <p class="page-sub">All your tokenized shifts (${all.length} total)</p>
+      <div class="grid-3">
+        ${all.map(sh=>`
+          <div class="shift-card">
+            <div style="display:flex;justify-content:space-between;align-items:start">
+              <div><div class="sc-name">${sh.platform==='Zomato'?'🛵':sh.platform==='Swiggy'?'🍕':'🚗'} ${sh.name}</div>
+                <div class="sc-meta">${sh.platform} · ${sh.shiftDate||sh.createdAt}</div></div>
+              ${statusBadge(sh.status)}
+            </div>
+            <div class="prog-bar"><div class="prog-fill" style="width:${sh.fundingPct}%"></div></div>
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:${sh.status==='completed'?'var(--green)':'var(--accent)'}">
+                ${sh.status==='completed' ? fmt(sh.actualEarning||sh.estimatedEarning)+' Earned' : fmt(sh.estimatedEarning)+' Est.'}
+              </div>
+              <div style="font-size:12px;color:var(--text3)">${sh.tokenizedPct}% tokenized</div>
+            </div>
+            ${sh.status==='listing'
+              ? `<button class="btn btn-primary btn-sm full-w" onclick="openModal('${sh.id}',${sh.estimatedEarning},'${sh.name}')">⬡ Quick Tokenize</button>`
+              : sh.status==='funding'||sh.status==='active'
+                ? `<button class="complete-btn" style="width:100%;text-align:center" onclick="startShiftTimer('${sh.id}')">▶ Start Shift Timer</button>`
+                : ''}
+          </div>`).join('')}
+        <div class="shift-card" style="align-items:center;justify-content:center;border-style:dashed;min-height:160px;cursor:pointer" onclick="showTab('tokenize')">
+          <div style="text-align:center"><div style="font-size:28px">➕</div><div style="font-size:13px;color:var(--text3);margin-top:8px">List a New Shift</div></div>
+        </div>
+      </div>`;
+  }
+
+  // ── TOKENIZE FORM ─────────────────────────────────────────────────────────
+  function renderTokenizeForm() {
+    return `
+      <div class="page-title">⬡ Tokenize a Shift</div>
+      <p class="page-sub">Convert your upcoming shift into instant cash — 0 credit checks, 0 paperwork</p>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:20px">Shift Details</div>
+          <div class="form-group">
+            <label class="form-label">Shift Name *</label>
+            <input class="form-input" type="text" id="fName" placeholder="e.g. Dinner Rush, Weekend Peak" oninput="updateCalc()" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Platform</label>
+            <select class="form-input" id="fPlatform">
+              <option>Zomato</option><option>Swiggy</option><option>Ola</option><option>Uber</option><option>Porter</option><option>Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Location</label>
+            <input class="form-input" type="text" id="fLocation" placeholder="e.g. Koramangala, Bangalore" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Expected Earning (₹) *</label>
+            <input class="form-input" type="number" id="fEarning" placeholder="e.g. 700" min="50" oninput="updateCalc()" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Shift Date & Time</label>
+            <input class="form-input" type="datetime-local" id="fDate" />
+          </div>
+          <div style="margin-bottom:20px">
+            <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--text2);margin-bottom:8px">
+              <span>% to Tokenize — <em style="color:var(--text3)">keep the rest for yourself</em></span>
+              <span style="font-size:18px;font-weight:700;color:var(--accent)" id="calcPct">20%</span>
+            </div>
+            <input type="range" min="5" max="80" value="20" id="calcSlider" oninput="updateCalc()" style="width:100%;accent-color:var(--accent)"/>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-top:4px"><span>5% min</span><span>80% max</span></div>
+          </div>
+          <div id="formError" style="display:none" class="notif notif-error"></div>
+          <div id="formSuccess" style="display:none" class="notif notif-success"></div>
+          <button class="btn btn-primary full-w" style="padding:14px;font-size:15px" onclick="submitTokenize()">⚡ List Shift & Get Cash Now</button>
+          <p style="font-size:12px;color:var(--text3);text-align:center;margin-top:10px">Zero charges for workers. 2% fee deducted from token value only.</p>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:20px">💡 Live Payout Preview</div>
+          <div class="tok-summary" style="font-size:15px">
+            <div class="tok-row"><span>Expected Earning</span><strong id="c-earn">₹700</strong></div>
+            <div class="tok-row"><span>% to Tokenize</span><strong id="c-pct">20%</strong></div>
+            <div class="tok-row"><span>Token Value</span><strong id="c-tv">₹140</strong></div>
+            <div class="tok-row"><span>Platform Fee (2%)</span><strong id="c-fee" style="color:var(--text3)">₹2.80</strong></div>
+            <div class="tok-row"><span>You Keep (rest of shift)</span><strong id="c-keep" style="color:var(--accent2)">₹560</strong></div>
+            <div class="tok-row"><span style="color:var(--green);font-weight:700">💰 Upfront Cash NOW</span><strong id="c-upfront" style="color:var(--green);font-size:24px">₹137</strong></div>
+          </div>
+          <div style="margin-top:16px;padding:14px;background:rgba(0,229,160,0.04);border:1px solid rgba(0,229,160,0.15);border-radius:10px">
+            <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:6px">✅ How This Works</div>
+            <p style="font-size:12px;color:var(--text2);line-height:1.6">Upfront cash is credited to your wallet <strong>instantly</strong> after listing. Investors fund your tokens. After you complete the shift, they receive their share automatically. <strong>You get paid before, during, and after!</strong></p>
+          </div>
+          <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
+            <div style="flex:1;background:var(--bg);border:1px solid var(--border2);border-radius:10px;padding:12px;text-align:center">
+              <div style="font-size:22px;font-weight:700;font-family:'Space Grotesk',sans-serif" id="c-total-earn">₹837</div>
+              <div style="font-size:11px;color:var(--text3)">Total You Receive</div>
+            </div>
+            <div style="flex:1;background:var(--bg);border:1px solid var(--border2);border-radius:10px;padding:12px;text-align:center">
+              <div style="font-size:22px;font-weight:700;font-family:'Space Grotesk',sans-serif;color:var(--green)" id="c-roi">19.5%</div>
+              <div style="font-size:11px;color:var(--text3)">Liquidity Gained</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function updateCalc() {
+    const earn   = parseFloat(document.getElementById('fEarning')?.value)  || 700;
+    const pct    = parseInt(document.getElementById('calcSlider')?.value)  || 20;
+    const tv     = earn * pct / 100;
+    const fee    = tv * 0.02;
+    const upfront = tv - fee;
+    const keep   = earn * (100-pct) / 100;
+    if (document.getElementById('calcPct'))     document.getElementById('calcPct').textContent     = pct + '%';
+    if (document.getElementById('c-earn'))      document.getElementById('c-earn').textContent      = fmt(earn);
+    if (document.getElementById('c-pct'))       document.getElementById('c-pct').textContent       = pct + '%';
+    if (document.getElementById('c-tv'))        document.getElementById('c-tv').textContent        = fmt(tv);
+    if (document.getElementById('c-fee'))       document.getElementById('c-fee').textContent       = '₹' + fee.toFixed(2);
+    if (document.getElementById('c-keep'))      document.getElementById('c-keep').textContent      = fmt(keep);
+    if (document.getElementById('c-upfront'))   document.getElementById('c-upfront').textContent   = fmt(upfront);
+    if (document.getElementById('c-total-earn'))document.getElementById('c-total-earn').textContent= fmt(upfront + keep);
+    if (document.getElementById('c-roi')) {
+      const roi = (upfront / earn * 100).toFixed(1);
+      document.getElementById('c-roi').textContent = roi + '%';
+    }
+  }
+
+  function submitTokenize() {
+    const name    = document.getElementById('fName')?.value.trim();
+    const earn    = parseFloat(document.getElementById('fEarning')?.value);
+    const pct     = parseInt(document.getElementById('calcSlider')?.value) || 20;
+    const platform= document.getElementById('fPlatform')?.value;
+    const location= document.getElementById('fLocation')?.value.trim() || 'Bangalore';
+    const date    = document.getElementById('fDate')?.value;
+    const errEl   = document.getElementById('formError');
+    const sucEl   = document.getElementById('formSuccess');
+    errEl.style.display = 'none';
+    if (!name)         { errEl.textContent='⚠️  Please enter a shift name.';errEl.style.display='block';return; }
+    if (!earn||earn<50){ errEl.textContent='⚠️  Enter a valid expected earning (min ₹50).';errEl.style.display='block';return; }
+
+    const result = Store_createShift(SESSION.username, name, platform, location, earn, pct, date);
+    SESSION = requireAuth('worker');
+    const upfront = result.upfront;
+
+    sucEl.innerHTML = `✅ Shift listed! <strong>${fmt(upfront)}</strong> added to your wallet instantly.`;
+    sucEl.style.display = 'block';
+    document.getElementById('fName').value = '';
+    document.getElementById('fEarning').value = '';
+    showToast('success','💰 Cash Credited!',`${fmt(upfront)} added to your wallet from "${name}"!`);
+    Notif_push(SESSION.username,'invest','⬡ Shift Listed',`"${name}" is now live on the marketplace. Investors will fund it soon!`);
+    renderTopbarWorker(SESSION.data);
+    setTimeout(()=>{ sucEl.style.display='none'; showTab('overview'); }, 2000);
+  }
+
+  // ── EARNINGS ──────────────────────────────────────────────────────────────
+  function renderEarnings(u) {
+    const txns = Store_getTransactions(t => t.to === u.username);
+    const upfrontTotal = txns.filter(t=>t.type==='upfront').reduce((a,t)=>a+t.amount,0);
+    const payoutTotal  = txns.filter(t=>t.type==='payout').reduce((a,t)=>a+t.amount,0);
+    const feeTotal     = txns.reduce((a,t)=>a+(t.fee||0),0);
+    return `
+      <div class="page-title">Earnings</div>
+      <p class="page-sub">Your complete financial summary</p>
+      <div class="stat-row stat-cols-3">
+        <div class="stat-card"><div class="sc-label">💰 Wallet Balance</div><div class="sc-value gr">${fmt(u.balance||0)}</div></div>
+        <div class="stat-card"><div class="sc-label">⬡ Upfront Received</div><div class="sc-value">${fmt(upfrontTotal)}</div><div class="sc-trend up">Via tokenization</div></div>
+        <div class="stat-card"><div class="sc-label">💸 Post-Shift Payouts</div><div class="sc-value">${fmt(payoutTotal)}</div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Payout History (${txns.length} transactions)</div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Type</th><th>Details</th><th>Amount</th><th>Fee</th><th>Date</th></tr></thead>
+            <tbody>
+              ${txns.length===0
+                ? '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:24px">No transactions yet</td></tr>'
+                : txns.map(t=>`
+                  <tr>
+                    <td>${txnTypeBadge(t.type)}</td>
+                    <td>
+                      <div>${t.desc}</div>
+                      <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:rgba(0,229,160,0.8);margin-top:4px" title="Verified on Web3">⬡ Tx: 0x${btoa(t.id).replace(/=/g,'').toLowerCase()}${t.amount}de... ↗</div>
+                    </td>
+                    <td><strong class="gr">+${fmt(t.amount)}</strong></td>
+                    <td style="color:var(--text3)">₹${(t.fee||0).toFixed(2)}</td>
+                    <td>${t.time}</td>
+                  </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  // ── HISTORY ───────────────────────────────────────────────────────────────
+  function renderHistory(u) {
+    const all = Store_getTransactions(t => t.to===u.username||t.from===u.username);
+    return `
+      <div class="page-title">Transaction History</div>
+      <p class="page-sub">All activity on your account</p>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Amount</th></tr></thead>
+            <tbody>
+              ${all.length===0
+                ? '<tr><td colspan="4" style="text-align:center;color:var(--text3);padding:24px">No history yet</td></tr>'
+                : all.map(t=>`
+                  <tr>
+                    <td style="color:var(--text3)">${t.time}</td>
+                    <td>${txnTypeBadge(t.type)}</td>
+                    <td>
+                      <div>${t.desc}</div>
+                      <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:rgba(0,229,160,0.8);margin-top:4px" title="Verified on Web3">⬡ Tx: 0x${btoa(t.id).replace(/=/g,'').toLowerCase()}${t.amount}de... ↗</div>
+                    </td>
+                    <td style="color:${t.to===u.username?'var(--green)':'var(--red)'}"><strong>${t.to===u.username?'+':'-'}${fmt(t.amount)}</strong></td>
+                  </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  // ── PROFILE ───────────────────────────────────────────────────────────────
+  function renderProfile(u) {
+    const myShifts = Store_getShifts(s => s.workerId === u.username);
+    const relScore = Math.min(100, Math.round((u.rating / 5) * 70 + (myShifts.filter(s=>s.status==='completed').length * 2)));
+    const circumference = 2 * Math.PI * 38;
+    const filled = circumference - (circumference * relScore / 100);
+    return `
+      <div class="page-title">My Profile</div>
+      <p class="page-sub">Your account details and reliability score</p>
+      <div class="grid-2">
+        <div class="card" style="text-align:center">
+          <div style="font-size:64px;margin:20px 0 12px">${u.avatar}</div>
+          <div style="font-size:22px;font-weight:700;margin-bottom:4px">${u.name}</div>
+          <div style="font-size:14px;color:var(--text2);margin-bottom:12px">${u.platform} · ${u.location}</div>
+          <span class="badge badge-orange">Worker</span>
+          <div style="margin-top:24px;display:flex;justify-content:center">
+            <div class="rel-ring-wrap">
+              <div class="rel-ring">
+                <svg width="90" height="90" viewBox="0 0 90 90">
+                  <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="8"/>
+                  <circle cx="45" cy="45" r="38" fill="none" stroke="url(#ringGrad)" stroke-width="8"
+                    stroke-dasharray="${circumference}" stroke-dashoffset="${filled}" stroke-linecap="round"/>
+                  <defs><linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#6c63ff"/><stop offset="100%" stop-color="#00e5a0"/></linearGradient></defs>
+                </svg>
+                <div class="rel-ring-val">${relScore}</div>
+              </div>
+              <div class="rel-ring-label">Reliability Score</div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Account Stats</div>
+          <div class="mini-stat"><span>Username</span><strong>${u.username}</strong></div>
+          <div class="mini-stat"><span>Email</span><strong>${u.email||'—'}</strong></div>
+          <div class="mini-stat"><span>Platform</span><strong>${u.platform}</strong></div>
+          <div class="mini-stat"><span>Rating</span><strong>⭐ ${u.rating}</strong></div>
+          <div class="mini-stat"><span>Wallet Balance</span><strong class="gr">${fmt(u.balance||0)}</strong></div>
+          <div class="mini-stat"><span>Upfront Received</span><strong>${fmt(u.upfrontReceived||0)}</strong></div>
+          <div class="mini-stat"><span>Shifts Tokenized</span><strong>${u.tokensSold||0}</strong></div>
+          <div class="mini-stat"><span>Shifts Completed</span><strong>${myShifts.filter(s=>s.status==='completed').length}</strong></div>
+          <div class="mini-stat"><span>KYC Status</span><strong style="color:var(--green)">✅ Verified</strong></div>
+          <div class="mini-stat"><span>Member Since</span><strong>${u.joinedDate}</strong></div>
+        </div>
+      </div>
+      ${renderAchievements(u)}`;
+  }
+
+  // ── Weekly Chart (Canvas) ─────────────────────────────────────────────────
+  function drawWeeklyChart() {
+    const canvas = document.getElementById('weeklyChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    canvas.width  = canvas.offsetWidth;
+    canvas.height = canvas.offsetHeight;
+    const txns = Store_getTransactions(t => t.to===SESSION.username);
+    const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const weekly = Array(7).fill(0);
+    txns.forEach(t => {
+      const d = new Date().getDay();
+      weekly[d] = (weekly[d]||0) + t.amount;
+    });
+    weekly[new Date().getDay()] = (weekly[new Date().getDay()]||0) + 488;
+    weekly[(new Date().getDay()+5)%7] += 153;
+    weekly[(new Date().getDay()+4)%7] += 119;
+
+    const W = canvas.width, H = canvas.height;
+    const max = Math.max(...weekly, 1);
+    const barW  = (W - 60) / 7;
+    const grad  = ctx.createLinearGradient(0,0,0,H);
+    grad.addColorStop(0,'rgba(108,99,255,0.9)');
+    grad.addColorStop(1,'rgba(0,212,255,0.4)');
+
+    ctx.clearRect(0,0,W,H);
+    weekly.forEach((v, i) => {
+      const bh   = ((v / max) * (H - 40));
+      const x    = 30 + i * barW + barW * 0.15;
+      const bwid = barW * 0.7;
+      const y    = H - 24 - bh;
+      const r    = 4;
+      ctx.beginPath();
+      ctx.moveTo(x+r, y); ctx.lineTo(x+bwid-r, y);
+      ctx.quadraticCurveTo(x+bwid,y,x+bwid,y+r);
+      ctx.lineTo(x+bwid, y+bh); ctx.lineTo(x, y+bh);
+      ctx.lineTo(x, y+r); ctx.quadraticCurveTo(x,y,x+r,y);
+      ctx.fillStyle = i===new Date().getDay() ? grad : 'rgba(108,99,255,0.25)';
+      ctx.fill();
+      ctx.fillStyle = '#8891b8';
+      ctx.font = '10px Inter';
+      ctx.textAlign = 'center';
+      ctx.fillText(days[i], x + bwid/2, H - 6);
+      if (v > 0) {
+        ctx.fillStyle = i===new Date().getDay() ? '#f0f2ff' : '#8891b8';
+        ctx.fillText('₹'+Math.round(v/100)+'k', x+bwid/2, y-4);
+      }
+    });
+  }
+
+  // ── Quick tokenize modal ──────────────────────────────────────────────────
+  let modalShiftId=null, modalEarn=0;
+  function openModal(shiftId, earn, name) {
+    modalShiftId=shiftId; modalEarn=earn;
+    document.getElementById('tokShiftLabel').textContent = name;
+    document.getElementById('modalSlider').value=20;
+    document.getElementById('modalError').style.display='none';
+    document.getElementById('modalSuccess').style.display='none';
+    document.getElementById('modalConfirmBtn').disabled=false;
+    document.getElementById('modalConfirmBtn').textContent='⚡ Get Cash Instantly';
+    updateModal();
+    document.getElementById('tokOverlay').classList.add('open');
+  }
+  function closeModal() { document.getElementById('tokOverlay').classList.remove('open'); }
+  function updateModal() {
+    const pct=parseInt(document.getElementById('modalSlider').value);
+    const tv=modalEarn*pct/100; const fee=tv*0.02; const up=tv-fee;
+    document.getElementById('modalPct').textContent=pct+'%';
+    document.getElementById('m-earn').textContent=fmt(modalEarn);
+    document.getElementById('m-pct').textContent=pct+'%';
+    document.getElementById('m-fee').textContent='₹'+fee.toFixed(2);
+    document.getElementById('m-upfront').textContent=fmt(up);
+  }
+  function confirmModal() {
+    const shift=Store_getShift(modalShiftId); if(!shift) return;
+    const pct=parseInt(document.getElementById('modalSlider').value);
+    const tv=shift.estimatedEarning*pct/100; const fee=tv*0.02; const upfront=Math.round(tv-fee);
+    const s=Store_get();
+    s.shifts[modalShiftId].tokenizedPct=pct; s.shifts[modalShiftId].upfrontPaid=upfront; s.shifts[modalShiftId].status='funding';
+    s.users[SESSION.username].balance=(s.users[SESSION.username].balance||0)+upfront;
+    s.users[SESSION.username].upfrontReceived=(s.users[SESSION.username].upfrontReceived||0)+upfront;
+    s.users[SESSION.username].tokensSold=(s.users[SESSION.username].tokensSold||0)+1;
+    s.nextId++; s.transactions.unshift({id:'TXN'+s.nextId,type:'upfront',from:'platform',to:SESSION.username,shiftId:modalShiftId,amount:upfront,fee:Math.round(fee*100)/100,desc:`Tokens sold – ${shift.name} (${pct}%)`,time:new Date().toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}),status:'success'});
+    Store_save(s);
+    SESSION=requireAuth('worker');
+    const sucEl=document.getElementById('modalSuccess');
+    sucEl.textContent=`✅ ${fmt(upfront)} added to your wallet!`; sucEl.style.display='block';
+    document.getElementById('modalConfirmBtn').disabled=true;
+    document.getElementById('modalConfirmBtn').textContent='✅ Done!';
+    showToast('success','💰 Cash Credited!',`${fmt(upfront)} from "${shift.name}" in your wallet!`);
+    renderTopbarWorker(SESSION.data);
+    setTimeout(()=>{ closeModal(); showTab('overview'); },2000);
+  }
+
+  function initTopTimer() {
+    clearInterval(timerInterval);
+    timerInterval = setInterval(tickTimer,1000);
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  function statusBadge(status) {
+    const m={listing:'badge-purple',funding:'badge-orange',active:'badge-blue',completed:'badge-green',cancelled:'badge-red'};
+    const l={listing:'Listing',funding:'Funding',active:'Active',completed:'Completed',cancelled:'Cancelled'};
+    return `<span class="badge ${m[status]||'badge-purple'}">${l[status]||status}</span>`;
+  }
+  function txnTypeBadge(type) {
+    const m={upfront:'badge-blue',payout:'badge-green',invest:'badge-orange',return:'badge-green',refund:'badge-purple'};
+    const l={upfront:'Upfront',payout:'Payout',invest:'Invested',return:'Return',refund:'Refund'};
+    return `<span class="badge ${m[type]||'badge-purple'}">${l[type]||type}</span>`;
+  }
+
+  // Boot
+  renderTab('overview');
+  </script>
+</body>
+</html>

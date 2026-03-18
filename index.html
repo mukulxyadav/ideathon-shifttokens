@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>ShiftTokens – Tokenizing Gig Worker Shifts</title>
+<meta name="description" content="ShiftTokens converts gig workers' future shifts into tradable micro-investments — instant cash for workers, returns for investors."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060812;--bg2:#0d1021;--bg3:#111526;
+  --accent:#6c63ff;--accent2:#00d4ff;--green:#00e5a0;--orange:#ff8c42;--red:#ff4d6a;
+  --text:#f0f2ff;--text2:#8891b8;--text3:#555f8a;
+  --border:rgba(108,99,255,0.2);--border2:rgba(255,255,255,0.07);
+  --radius:16px;--radius-lg:24px;--trans:0.3s cubic-bezier(0.4,0,0.2,1);
+  --glow:0 0 40px rgba(108,99,255,0.25);--shadow:0 8px 40px rgba(0,0,0,0.6);
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;overflow-x:hidden;line-height:1.6;cursor:none}
+
+/* ── Custom cursor ── */
+#cursor{position:fixed;width:12px;height:12px;background:var(--accent);border-radius:50%;pointer-events:none;z-index:99999;transition:transform .12s ease,opacity .2s;transform:translate(-50%,-50%);mix-blend-mode:screen}
+#cursorRing{position:fixed;width:40px;height:40px;border:1.5px solid rgba(108,99,255,0.5);border-radius:50%;pointer-events:none;z-index:99998;transform:translate(-50%,-50%);transition:transform .18s ease,width .3s,height .3s,border-color .3s}
+body:hover #cursor{opacity:1}
+
+/* ── Particle canvas ── */
+#particleCanvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--bg2)}::-webkit-scrollbar-thumb{background:var(--accent);border-radius:3px}
+
+/* ── Navbar ── */
+.nav{position:fixed;top:0;left:0;right:0;z-index:1000;padding:18px 0;transition:var(--trans)}
+.nav.scrolled{background:rgba(6,8,18,0.85);backdrop-filter:blur(20px);padding:12px 0;border-bottom:1px solid var(--border2)}
+.nav-inner{max-width:1200px;margin:0 auto;padding:0 24px;display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:20px;color:var(--text);text-decoration:none}
+.logo-hex{font-size:26px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.nav-links{display:flex;align-items:center;gap:28px;list-style:none}
+.nav-links a{color:var(--text2);text-decoration:none;font-size:14px;font-weight:500;transition:var(--trans);position:relative}
+.nav-links a::after{content:'';position:absolute;bottom:-2px;left:0;right:0;height:1.5px;background:var(--accent);transform:scaleX(0);transition:var(--trans)}
+.nav-links a:hover{color:var(--text)}.nav-links a:hover::after{transform:scaleX(1)}
+.nav-cta{background:linear-gradient(135deg,var(--accent),#5a54d4);color:#fff;padding:10px 24px;border-radius:50px;font-size:14px;font-weight:700;text-decoration:none;transition:var(--trans);box-shadow:0 4px 20px rgba(108,99,255,0.4)}
+.nav-cta:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(108,99,255,0.6)}
+
+/* ── HERO ── */
+.hero{min-height:100vh;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;padding:120px 24px 80px}
+.hero-inner{max-width:1200px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center;position:relative;z-index:2}
+
+/* Orbs */
+.orb{position:absolute;border-radius:50%;filter:blur(90px);opacity:.3;pointer-events:none;animation:orbFloat 8s ease-in-out infinite}
+.o1{width:700px;height:700px;background:var(--accent);top:-250px;left:-200px}
+.o2{width:500px;height:500px;background:var(--accent2);top:200px;right:-150px;animation-delay:-3s;animation-duration:11s}
+.o3{width:350px;height:350px;background:var(--green);bottom:-100px;left:35%;animation-delay:-6s;animation-duration:13s}
+@keyframes orbFloat{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(30px,-40px) scale(1.06)}66%{transform:translate(-20px,20px) scale(.95)}}
+
+/* Grid bg */
+.grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(108,99,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(108,99,255,.045) 1px,transparent 1px);background-size:60px 60px;pointer-events:none}
+
+.hero-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(108,99,255,.1);border:1px solid rgba(108,99,255,.3);border-radius:50px;padding:8px 20px;font-size:13px;font-weight:600;color:var(--accent);margin-bottom:24px;animation:fadeUp .6s ease both}
+.badge-pulse{width:8px;height:8px;background:var(--green);border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.4)}}
+
+.hero-title{font-family:'Space Grotesk',sans-serif;font-size:clamp(36px,5vw,64px);font-weight:800;line-height:1.13;margin-bottom:20px;animation:fadeUp .7s .1s ease both}
+.grad{background:linear-gradient(135deg,var(--accent),var(--accent2),var(--green));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;background-size:200%;animation:gradShift 4s ease-in-out infinite}
+@keyframes gradShift{0%,100%{background-position:0%}50%{background-position:100%}}
+
+/* Morphing text */
+.morph-wrap{font-size:clamp(36px,5vw,64px);font-family:'Space Grotesk',sans-serif;font-weight:800;color:var(--green)}
+.morph-text{display:inline-block;animation:morphFade 10s infinite}
+@keyframes morphFade{0%,18%{opacity:1;transform:translateY(0)}20%,38%{opacity:0;transform:translateY(-20px)}40%,58%{opacity:1;transform:translateY(0)}60%,78%{opacity:0;transform:translateY(-20px)}80%,100%{opacity:1;transform:translateY(0)}}
+
+.hero-sub{font-size:17px;color:var(--text2);margin-bottom:36px;animation:fadeUp .7s .2s ease both;max-width:500px}
+.hero-btns{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:48px;animation:fadeUp .7s .3s ease both}
+.btn-primary{display:inline-flex;align-items:center;gap:8px;padding:15px 32px;background:linear-gradient(135deg,var(--accent),#5a54d4);color:#fff;border-radius:50px;font-size:15px;font-weight:700;text-decoration:none;transition:var(--trans);box-shadow:0 4px 24px rgba(108,99,255,.5);position:relative;overflow:hidden}
+.btn-primary::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,#fff2,transparent);opacity:0;transition:var(--trans)}
+.btn-primary:hover{transform:translateY(-3px);box-shadow:0 10px 36px rgba(108,99,255,.7)}.btn-primary:hover::after{opacity:1}
+.btn-outline{display:inline-flex;align-items:center;gap:8px;padding:15px 32px;border:1.5px solid rgba(255,255,255,.2);color:var(--text);border-radius:50px;font-size:15px;font-weight:600;text-decoration:none;transition:var(--trans)}
+.btn-outline:hover{border-color:var(--accent2);color:var(--accent2);transform:translateY(-3px)}
+
+/* Hero stats */
+.hero-stats{display:flex;gap:32px;animation:fadeUp .7s .4s ease both;flex-wrap:wrap}
+.hstat-val{font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:700}
+.hstat-val span{font-size:18px;color:var(--accent);font-weight:600}
+.hstat-lbl{font-size:12px;color:var(--text3)}
+.hstat-div{width:1px;height:44px;background:var(--border2)}
+
+/* ── 3D token card ── */
+.hero-visual{display:flex;flex-direction:column;gap:16px;position:relative;z-index:2}
+.token-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-lg);padding:28px;box-shadow:var(--shadow),var(--glow);animation:floatCard 6s ease-in-out infinite;transform-style:preserve-3d;transition:transform .1s ease;cursor:default}
+@keyframes floatCard{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-18px) rotate(1deg)}}
+.tc-top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.tc-avatar{width:46px;height:46px;background:linear-gradient(135deg,rgba(108,99,255,.3),rgba(0,212,255,.2));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.tc-name{font-weight:700;font-size:15px}.tc-sub{font-size:12px;color:var(--text2)}
+.tc-live{margin-left:auto;background:rgba(0,229,160,.1);color:var(--green);border:1px solid rgba(0,229,160,.3);border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:1px;animation:pulse 2s ease-in-out infinite}
+.prog-lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:6px}
+.prog-pct{color:var(--green);font-weight:700}
+.prog-bar{height:6px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;margin-bottom:18px}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px;animation:fillIn 2s .5s ease both}
+@keyframes fillIn{from{width:0!important}}
+.tc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.tc-stat span{font-size:11px;color:var(--text3);display:block;margin-bottom:2px}.tc-stat strong{font-size:15px}
+.tc-btn{width:100%;padding:12px;background:linear-gradient(135deg,var(--accent),#5a54d4);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;transition:var(--trans);font-family:'Inter',sans-serif}
+.tc-btn:hover{opacity:.9;transform:scale(1.02)}
+
+/* Floating pills */
+.pill{position:absolute;background:var(--bg3);border:1px solid var(--border);border-radius:50px;padding:10px 18px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:var(--shadow);white-space:nowrap;z-index:3}
+.pill1{top:-16px;right:-20px;animation:pillFloat1 5s ease-in-out infinite}
+.pill2{bottom:60px;left:-40px;animation:pillFloat2 6s ease-in-out infinite}
+.pill3{bottom:-20px;right:40px;animation:pillFloat3 4.5s ease-in-out infinite}
+@keyframes pillFloat1{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes pillFloat2{0%,100%{transform:translateY(0)}50%{transform:translateY(12px)}}
+@keyframes pillFloat3{0%,100%{transform:translateY(0) translateX(0)}50%{transform:translateY(-8px) translateX(6px)}}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── TICKER ── */
+.ticker-wrap{background:rgba(0,229,160,.05);border-top:1px solid rgba(0,229,160,.15);border-bottom:1px solid rgba(0,229,160,.15);padding:10px 0;overflow:hidden;position:relative;z-index:10}
+.ticker-track{display:flex;gap:48px;animation:ticker 22s linear infinite;width:max-content;white-space:nowrap;padding:0 24px}
+@keyframes ticker{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ticker-item{font-size:13px;font-weight:700;color:var(--green);display:flex;align-items:center;gap:8px}
+.ticker-sep{color:rgba(0,229,160,.3);font-size:18px;margin:0 -24px}
+
+/* ── SECTIONS ── */
+.section{padding:110px 0;position:relative}.container{max-width:1200px;margin:0 auto;padding:0 24px}
+.sec-tag{display:inline-block;background:rgba(108,99,255,.1);color:var(--accent);border:1px solid rgba(108,99,255,.3);border-radius:20px;padding:4px 16px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:16px}
+.sec-title{font-family:'Space Grotesk',sans-serif;font-size:clamp(28px,4vw,48px);font-weight:700;margin-bottom:16px}
+.sec-desc{color:var(--text2);font-size:17px;max-width:560px}
+.sec-header{text-align:center;margin-bottom:64px}.sec-header .sec-desc{margin:0 auto}
+
+/* Scroll reveal */
+.reveal{opacity:0;transform:translateY(40px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:translateY(0)}
+.reveal-l{opacity:0;transform:translateX(-40px);transition:opacity .7s ease,transform .7s ease}
+.reveal-l.in{opacity:1;transform:translateX(0)}
+.reveal-r{opacity:0;transform:translateX(40px);transition:opacity .7s ease,transform .7s ease}
+.reveal-r.in{opacity:1;transform:translateX(0)}
+
+/* ── HOW IT WORKS ── */
+.steps-row{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;position:relative}
+.steps-line{position:absolute;top:44px;left:12%;right:12%;height:2px;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--green));opacity:.25}
+.step-card{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:28px 22px;text-align:center;transition:var(--trans);position:relative;z-index:1}
+.step-card:hover{border-color:var(--accent);box-shadow:var(--glow);transform:translateY(-8px)}
+.step-num{font-size:11px;font-weight:700;color:var(--accent);letter-spacing:2px;margin-bottom:8px}
+.step-icon{width:72px;height:72px;background:rgba(108,99,255,.1);border:1px solid var(--border);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;margin:0 auto 16px;transition:var(--trans)}
+.step-card:hover .step-icon{background:rgba(108,99,255,.2);transform:scale(1.12) rotate(8deg)}
+.step-h{font-size:15px;font-weight:700;margin-bottom:8px}
+.step-p{font-size:13px;color:var(--text2)}
+
+/* ── LIVE MARKET FEED ── */
+.market-bg{background:var(--bg2)}
+.market-feed{display:flex;flex-direction:column;gap:14px}
+.mf-item{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:18px 22px;display:flex;align-items:center;gap:16px;transition:var(--trans);cursor:pointer;position:relative;overflow:hidden}
+.mf-item::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(var(--accent),var(--accent2));opacity:0;transition:var(--trans)}
+.mf-item:hover{border-color:var(--accent);transform:translateX(6px)}.mf-item:hover::before{opacity:1}
+.mf-avatar{width:44px;height:44px;background:linear-gradient(135deg,rgba(108,99,255,.25),rgba(0,212,255,.15));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.mf-body{flex:1}
+.mf-name{font-weight:700;font-size:14px;margin-bottom:2px}
+.mf-meta{font-size:12px;color:var(--text2)}
+.mf-bar{flex:1;max-width:120px}
+.mf-bar-track{height:5px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden}
+.mf-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));border-radius:3px;transition:width 1s ease}
+.mf-pct{font-size:11px;color:var(--text2);margin-top:3px}
+.mf-right{text-align:right;flex-shrink:0}
+.mf-price{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;transition:color .4s}
+.mf-tick{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;margin-top:3px;display:inline-block}
+.tick-up{background:rgba(0,229,160,.1);color:var(--green)}.tick-dn{background:rgba(255,77,106,.1);color:var(--red)}
+.ai-score{background:rgba(0,229,160,.08);border:1px solid rgba(0,229,160,.2);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:800;color:var(--green);flex-shrink:0}
+.hot-tag{background:rgba(255,140,66,.12);border:1px solid rgba(255,140,66,.3);color:var(--orange);font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;letter-spacing:1px;flex-shrink:0}
+
+/* ── WHY SHIFTTOKENS ── */
+.why-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.why-card{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:32px 26px;transition:var(--trans);position:relative;overflow:hidden}
+.why-card::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 80% 20%,rgba(108,99,255,.07),transparent 60%);opacity:0;transition:var(--trans)}
+.why-card:hover{border-color:var(--accent);transform:translateY(-8px);box-shadow:var(--glow)}.why-card:hover::after{opacity:1}
+.why-icon{font-size:36px;margin-bottom:16px;display:block}
+.why-h{font-size:17px;font-weight:700;margin-bottom:10px}
+.why-p{font-size:14px;color:var(--text2);line-height:1.65}
+
+/* ── CALCULATOR ── */
+.calc-bg{background:var(--bg2)}
+.calc-grid{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+.calc-panel{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius-lg);padding:36px}
+.calc-panel:hover{border-color:var(--border)}
+.cp-head{display:flex;align-items:center;gap:12px;margin-bottom:28px}
+.cp-icon{font-size:30px}
+.cp-title{font-size:18px;font-weight:700}.cp-sub{font-size:13px;color:var(--text2)}
+.calc-label{display:flex;justify-content:space-between;font-size:13px;color:var(--text2);margin-bottom:7px}
+.calc-label strong{color:var(--accent)}
+input[type=range]{width:100%;-webkit-appearance:none;appearance:none;height:5px;background:var(--border2);border-radius:3px;outline:none;margin-bottom:20px;accent-color:var(--accent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 8px rgba(108,99,255,.6);transition:var(--trans)}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.3)}
+.calc-out{background:rgba(0,229,160,.05);border:1px solid rgba(0,229,160,.18);border-radius:12px;padding:20px;margin:4px 0 20px}
+.co-row{display:flex;justify-content:space-between;font-size:14px;padding:5px 0}
+.co-row span{color:var(--text2)}.co-row strong{font-family:'Space Grotesk',sans-serif}
+.co-main{color:var(--green)!important;font-size:22px!important}
+.calc-cta{display:block;text-align:center;padding:13px;background:linear-gradient(135deg,var(--accent),#5a54d4);color:#fff;border-radius:10px;font-weight:700;text-decoration:none;transition:var(--trans);font-size:14px}
+.calc-cta:hover{opacity:.9;transform:scale(1.02)}
+
+/* ── ROLES CTA ── */
+.roles-grid{display:flex;gap:28px;justify-content:center;flex-wrap:wrap}
+.role-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-lg);padding:44px 36px;min-width:280px;max-width:340px;text-align:center;transition:var(--trans);flex:1}
+.role-card:hover{border-color:var(--accent);box-shadow:var(--glow);transform:translateY(-10px)}
+.role-icon{font-size:52px;display:block;margin-bottom:18px}
+.role-title{font-size:22px;font-weight:700;margin-bottom:8px}
+.role-desc{color:var(--text2);font-size:14px;margin-bottom:28px}
+
+/* ── FOOTER ── */
+footer{background:var(--bg2);border-top:1px solid var(--border2);padding:60px 0 28px}
+.foot-grid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:48px;margin-bottom:40px}
+.foot-logo-row{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:18px;margin-bottom:14px}
+.foot-desc{font-size:14px;color:var(--text3);line-height:1.7}
+.foot-col h4{font-size:14px;font-weight:600;margin-bottom:18px}
+.foot-col ul{list-style:none;display:flex;flex-direction:column;gap:10px}
+.foot-col ul li a{font-size:14px;color:var(--text3);text-decoration:none;transition:var(--trans)}
+.foot-col ul li a:hover{color:var(--text)}
+.foot-bottom{border-top:1px solid var(--border2);padding-top:22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:gap}
+.foot-note{font-size:12px;color:var(--text3)}
+
+/* ── Token rain canvas ── */
+#rainCanvas{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.12}
+
+/* ── Misc ── */
+.mini-stat{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border2);font-size:14px}
+.mini-stat:last-child{border:none}.mini-stat span{color:var(--text2)}
+</style>
+</head>
+<body>
+
+<canvas id="particleCanvas"></canvas>
+<canvas id="rainCanvas"></canvas>
+<div id="cursor"></div>
+<div id="cursorRing"></div>
+
+<!-- NAVBAR -->
+<nav class="nav" id="nav">
+  <div class="nav-inner">
+    <a href="#" class="logo"><span class="logo-hex">⬡</span> ShiftTokens</a>
+    <ul class="nav-links">
+      <li><a href="#how">How It Works</a></li>
+      <li><a href="#market">Live Market</a></li>
+      <li><a href="#why">Why Us</a></li>
+      <li><a href="#calc">Calculator</a></li>
+      <li><a href="feed.html">Community</a></li>
+      <li>
+        <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.25);padding:6px 14px;border-radius:20px;font-size:12px;font-weight:700;color:var(--green);cursor:default;user-select:none">
+          <span class="badge-pulse" style="width:6px;height:6px;background:var(--green);border-radius:50%;display:inline-block"></span> Web3 Live Sync
+        </div>
+      </li>
+      <li><a href="login.html" class="nav-cta">Launch App →</a></li>
+    </ul>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero" id="hero">
+  <div class="grid-bg"></div>
+  <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+  <div class="hero-inner">
+    <div class="hero-content">
+      <div class="hero-badge"><span class="badge-pulse"></span> India's #1 Gig Shift Marketplace</div>
+      <h1 class="hero-title">
+        Turn Your Shift Into<br>
+        <span class="grad" id="morphTarget">Instant Cash</span>
+      </h1>
+      <p class="hero-sub">ShiftTokens converts gig workers' future shifts into tradable micro-investments — workers get paid <em>before</em> they work, investors earn real returns.</p>
+      <div class="hero-btns">
+        <a href="login.html" class="btn-primary">🛵 I'm a Worker</a>
+        <a href="login.html" class="btn-outline">💼 I'm an Investor</a>
+      </div>
+      <div class="hero-stats">
+        <div><div class="hstat-val"><span id="c1">0</span><span>M+</span></div><div class="hstat-lbl">Gig Workers in India</div></div>
+        <div class="hstat-div"></div>
+        <div><div class="hstat-val"><span id="c2">0</span><span>%</span></div><div class="hstat-lbl">Platform Fee Only</div></div>
+        <div class="hstat-div"></div>
+        <div><div class="hstat-val"><span id="c3">0</span><span>s</span></div><div class="hstat-lbl">Settlement Speed</div></div>
+      </div>
+    </div>
+    <div class="hero-visual" style="position:relative;padding:40px">
+      <div class="token-card" id="tiltCard">
+        <div class="tc-top">
+          <div class="tc-avatar">🛵</div>
+          <div><div class="tc-name">Dinner Rush Shift</div><div class="tc-sub">Zomato · Bangalore</div></div>
+          <div class="tc-live">LIVE</div>
+        </div>
+        <div class="prog-lbl"><span>Funding Progress</span><span class="prog-pct" id="heroFundPct">68%</span></div>
+        <div class="prog-bar"><div class="prog-fill" id="heroFundBar" style="width:68%"></div></div>
+        <div class="tc-grid">
+          <div class="tc-stat"><span>Est. Earning</span><strong>₹700</strong></div>
+          <div class="tc-stat"><span>Tokens Available</span><strong>20%</strong></div>
+          <div class="tc-stat"><span>Token Price</span><strong id="heroPrice">₹20.0</strong></div>
+          <div class="tc-stat"><span>AI Score</span><strong style="color:var(--green)">9.2 ⭐</strong></div>
+        </div>
+        <button class="tc-btn" onclick="location.href='login.html'">Invest Now →</button>
+      </div>
+      <div class="pill pill1">✅ ₹200 deposited instantly</div>
+      <div class="pill pill2">📈 14.8% avg ROI</div>
+      <div class="pill pill3">⚡ 0 credit check</div>
+    </div>
+  </div>
+</section>
+
+<!-- TICKER -->
+<div class="ticker-wrap">
+  <div class="ticker-track" id="tickerTrack"></div>
+</div>
+
+<!-- HOW IT WORKS -->
+<section class="section" id="how">
+  <div class="container">
+    <div class="sec-header reveal">
+      <div class="sec-tag">How It Works</div>
+      <h2 class="sec-title">From Shift to Cash in <span class="grad">4 Steps</span></h2>
+      <p class="sec-desc">Zero credit checks. Zero paperwork. Instant liquidity.</p>
+    </div>
+    <div class="steps-row">
+      <div class="steps-line"></div>
+      <div class="step-card reveal" style="transition-delay:.1s">
+        <div class="step-num">STEP 01</div>
+        <div class="step-icon">📱</div>
+        <div class="step-h">List Your Shift</div>
+        <p class="step-p">Add your upcoming gig shift — platform, timing, and expected earnings.</p>
+      </div>
+      <div class="step-card reveal" style="transition-delay:.2s">
+        <div class="step-num">STEP 02</div>
+        <div class="step-icon">⬡</div>
+        <div class="step-h">Tokenize It</div>
+        <p class="step-p">Choose what % to sell as tokens. Our AI prices them instantly.</p>
+      </div>
+      <div class="step-card reveal" style="transition-delay:.3s">
+        <div class="step-num">STEP 03</div>
+        <div class="step-icon">💰</div>
+        <div class="step-h">Get Cash NOW</div>
+        <p class="step-p">Upfront payment hits your wallet the moment investors fund your tokens.</p>
+      </div>
+      <div class="step-card reveal" style="transition-delay:.4s">
+        <div class="step-num">STEP 04</div>
+        <div class="step-icon">🏆</div>
+        <div class="step-h">Complete & Settle</div>
+        <p class="step-p">Finish your shift. Earnings are auto-distributed to you and investors.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LIVE MARKET -->
+<section class="section market-bg" id="market">
+  <div class="container">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center">
+      <div class="reveal-l">
+        <div class="sec-tag">Live Token Market</div>
+        <h2 class="sec-title">Shifts Funding <span class="grad">Right Now</span></h2>
+        <p class="sec-desc" style="margin-bottom:28px">AI-scored shift tokens updating every 2 seconds. Invest and receive automatic returns at settlement.</p>
+        <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:28px">
+          <div class="mini-stat"><span>💵 Avg token price</span><strong id="avgPrice">₹18.4</strong></div>
+          <div class="mini-stat"><span>📈 30-day avg ROI</span><strong style="color:var(--green)">14.8%</strong></div>
+          <div class="mini-stat"><span>⚡ Settlement</span><strong style="color:var(--accent2)">Instant</strong></div>
+          <div class="mini-stat"><span>🔒 Minimum invest</span><strong>₹50</strong></div>
+        </div>
+        <a href="login.html" class="btn-primary" style="display:inline-flex">Browse All Shifts →</a>
+      </div>
+      <div class="reveal-r">
+        <div class="market-feed" id="marketFeed"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- WHY -->
+<section class="section" id="why">
+  <div class="container">
+    <div class="sec-header reveal">
+      <div class="sec-tag">Why ShiftTokens</div>
+      <h2 class="sec-title">Built for <span class="grad">Real Impact</span></h2>
+      <p class="sec-desc">A marketplace that benefits both sides — instantly, fairly, automatically.</p>
+    </div>
+    <div class="why-grid">
+      <div class="why-card reveal" style="transition-delay:.1s"><span class="why-icon">⚡</span><div class="why-h">Instant Liquidity</div><p class="why-p">Workers access earnings before even starting their shift. No waiting, no loans, no credit score needed.</p></div>
+      <div class="why-card reveal" style="transition-delay:.2s"><span class="why-icon">🤖</span><div class="why-h">AI-Powered Pricing</div><p class="why-p">Every token is dynamically priced using our AI engine — worker rating, historical completion, shift timing, demand signals.</p></div>
+      <div class="why-card reveal" style="transition-delay:.3s"><span class="why-icon">🔐</span><div class="why-h">Automatic Settlement</div><p class="why-p">When a shift completes, earnings are instantly distributed: worker gets their share, investors get returns. Zero manual steps.</p></div>
+      <div class="why-card reveal" style="transition-delay:.1s"><span class="why-icon">📊</span><div class="why-h">Live Portfolio</div><p class="why-p">Track all your token positions, see live funding, and view real-time portfolio value in your investor dashboard.</p></div>
+      <div class="why-card reveal" style="transition-delay:.2s"><span class="why-icon">🌐</span><div class="why-h">Multi-Platform</div><p class="why-p">Zomato, Swiggy, Ola, Uber, Porter and more — workers from any platform can tokenize their shifts.</p></div>
+      <div class="why-card reveal" style="transition-delay:.3s"><span class="why-icon">🏅</span><div class="why-h">Gamified Rewards</div><p class="why-p">Earn achievement badges, build a reliability score, climb leaderboards — the better your performance, the better your token rate.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- CALCULATOR -->
+<section class="section calc-bg" id="calc">
+  <div class="container">
+    <div class="sec-header reveal">
+      <div class="sec-tag">Live Calculator</div>
+      <h2 class="sec-title">See Your <span class="grad">Real Numbers</span></h2>
+      <p class="sec-desc">Drag the sliders — watch the numbers update instantly.</p>
+    </div>
+    <div class="calc-grid">
+      <div class="calc-panel reveal-l">
+        <div class="cp-head"><span class="cp-icon">🛵</span><div><div class="cp-title">Worker Payout</div><div class="cp-sub">How much upfront cash can you get?</div></div></div>
+        <div class="calc-label"><span>Expected Shift Earnings</span><strong id="wEL">₹700</strong></div>
+        <input type="range" min="100" max="2000" value="700" oninput="wCalc(this.value,'earn')"/>
+        <div class="calc-label"><span>% to Tokenize</span><strong id="wPL">20%</strong></div>
+        <input type="range" min="5" max="80" value="20" oninput="wCalc(this.value,'pct')"/>
+        <div class="calc-out">
+          <div class="co-row"><span>Token Value</span><strong id="wTV">₹140</strong></div>
+          <div class="co-row"><span>Platform Fee (2%)</span><strong id="wFee">₹2.80</strong></div>
+          <div class="co-row"><span>You keep (rest of shift)</span><strong id="wKeep" style="color:var(--accent2)">₹560</strong></div>
+          <div class="co-row"><span>💰 Upfront Cash NOW</span><strong id="wUp" class="co-main">₹137</strong></div>
+        </div>
+        <a href="login.html" class="calc-cta">Get Cash Now →</a>
+      </div>
+      <div class="calc-panel reveal-r">
+        <div class="cp-head"><span class="cp-icon">💼</span><div><div class="cp-title">Investor Returns</div><div class="cp-sub">Calculate your estimated ROI</div></div></div>
+        <div class="calc-label"><span>Investment Amount</span><strong id="iIL">₹500</strong></div>
+        <input type="range" min="50" max="10000" value="500" oninput="iCalc(this.value,'inv')" style="accent-color:var(--accent2)"/>
+        <div class="calc-label"><span>Shift Earning Estimate</span><strong id="iEL">₹700</strong></div>
+        <input type="range" min="200" max="2000" value="700" oninput="iCalc(this.value,'earn')" style="accent-color:var(--accent2)"/>
+        <div class="calc-out" style="background:rgba(0,212,255,.05);border-color:rgba(0,212,255,.18)">
+          <div class="co-row"><span>% of Shift Owned</span><strong id="iOwn" style="color:var(--accent2);font-size:18px!important">71.4%</strong></div>
+          <div class="co-row"><span>Est. Gross Return</span><strong id="iGross">₹500</strong></div>
+          <div class="co-row"><span>Platform Fee (2%)</span><strong id="iFee">₹10</strong></div>
+          <div class="co-row"><span>📈 Net Return</span><strong id="iNet" class="co-main">₹490</strong></div>
+        </div>
+        <a href="login.html" class="calc-cta" style="background:linear-gradient(135deg,var(--accent2),#0099cc)">Start Investing →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ROLES CTA -->
+<section class="section" style="background:var(--bg2)">
+  <div class="container">
+    <div class="sec-header reveal">
+      <div class="sec-tag">Get Started</div>
+      <h2 class="sec-title">Choose Your <span class="grad">Role</span></h2>
+      <p class="sec-desc">Same platform, different superpowers.</p>
+    </div>
+    <div class="roles-grid">
+      <div class="role-card reveal">
+        <span class="role-icon">🛵</span>
+        <div class="role-title">Gig Worker</div>
+        <p class="role-desc">Stop waiting to get paid. Tokenize your shifts and receive cash before you even start driving.</p>
+        <a href="login.html" class="btn-primary" style="justify-content:center;display:flex">Worker Dashboard →</a>
+      </div>
+      <div class="role-card reveal" style="transition-delay:.15s;border-color:rgba(0,212,255,.2)">
+        <span class="role-icon">💼</span>
+        <div class="role-title">Investor</div>
+        <p class="role-desc">Back real workers, earn real returns. High-frequency, AI-scored micro-investments.</p>
+        <a href="login.html" class="btn-primary" style="justify-content:center;display:flex;background:linear-gradient(135deg,var(--accent2),#0099cc)">Investor Dashboard →</a>
+      </div>
+      <div class="role-card reveal" style="transition-delay:.3s;border-color:rgba(255,140,66,.2)">
+        <span class="role-icon">🛡️</span>
+        <div class="role-title">Admin</div>
+        <p class="role-desc">Monitor platform analytics, approve KYC, manage users and shifts in real-time.</p>
+        <a href="login.html" class="btn-primary" style="justify-content:center;display:flex;background:linear-gradient(135deg,var(--orange),#cc6a20)">Admin Console →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="container">
+    <div class="foot-grid">
+      <div>
+        <div class="foot-logo-row"><span style="font-size:24px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent">⬡</span> ShiftTokens</div>
+        <p class="foot-desc">India's first gig shift tokenization marketplace. Instant liquidity for workers. Real returns for investors.</p>
+      </div>
+      <div class="foot-col"><h4>Platform</h4><ul><li><a href="login.html">Worker Login</a></li><li><a href="login.html">Investor Login</a></li><li><a href="login.html">Admin Panel</a></li></ul></div>
+      <div class="foot-col"><h4>Company</h4><ul><li><a href="#">About Us</a></li><li><a href="#">Blog</a></li><li><a href="#">Contact</a></li></ul></div>
+    </div>
+    <div class="foot-bottom">
+      <div class="foot-note">© 2025 ShiftTokens. Built for the Ideathon 🚀</div>
+      <div class="foot-note" style="color:var(--green)">● Platform Online · All Systems Operational</div>
+    </div>
+  </div>
+</footer>
+
+<script src="store.js"></script>
+<script>
+/* ── Custom cursor ── */
+const cur=document.getElementById('cursor'),ring=document.getElementById('cursorRing');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;cur.style.left=mx+'px';cur.style.top=my+'px';});
+(function animRing(){rx+=(mx-rx)*.12;ry+=(my-ry)*.12;ring.style.left=rx+'px';ring.style.top=ry+'px';requestAnimationFrame(animRing);})();
+document.querySelectorAll('a,button,input[type=range]').forEach(el=>{
+  el.addEventListener('mouseenter',()=>{ring.style.width='60px';ring.style.height='60px';ring.style.borderColor='rgba(108,99,255,.8)';cur.style.transform='translate(-50%,-50%) scale(1.6)';});
+  el.addEventListener('mouseleave',()=>{ring.style.width='40px';ring.style.height='40px';ring.style.borderColor='rgba(108,99,255,.5)';cur.style.transform='translate(-50%,-50%) scale(1)';});
+});
+
+/* ── Particle canvas ── */
+const pc=document.getElementById('particleCanvas');
+const pctx=pc.getContext('2d');pc.width=window.innerWidth;pc.height=window.innerHeight;
+window.addEventListener('resize',()=>{pc.width=window.innerWidth;pc.height=window.innerHeight;rc.width=window.innerWidth;rc.height=window.innerHeight;});
+const particles=[];for(let i=0;i<90;i++)particles.push({x:Math.random()*pc.width,y:Math.random()*pc.height,vx:(Math.random()-.5)*.4,vy:(Math.random()-.5)*.4,r:Math.random()*2+.5,a:Math.random()});
+function drawParticles(){pctx.clearRect(0,0,pc.width,pc.height);particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>pc.width)p.vx*=-1;if(p.y<0||p.y>pc.height)p.vy*=-1;pctx.beginPath();pctx.arc(p.x,p.y,p.r,0,Math.PI*2);pctx.fillStyle=`rgba(108,99,255,${p.a*0.6})`;pctx.fill();});
+// connect
+for(let i=0;i<particles.length;i++)for(let j=i+1;j<particles.length;j++){const d=Math.hypot(particles[i].x-particles[j].x,particles[i].y-particles[j].y);if(d<120){pctx.beginPath();pctx.moveTo(particles[i].x,particles[i].y);pctx.lineTo(particles[j].x,particles[j].y);pctx.strokeStyle=`rgba(108,99,255,${(1-d/120)*.12})`;pctx.lineWidth=.8;pctx.stroke();}}
+requestAnimationFrame(drawParticles);}
+drawParticles();
+
+/* ── Token rain ── */
+const rc=document.getElementById('rainCanvas');
+const rctx=rc.getContext('2d');rc.width=window.innerWidth;rc.height=window.innerHeight;
+const drops=[];const syms=['⬡','₹','⬡','⬡','₹','⬡'];
+for(let i=0;i<30;i++)drops.push({x:Math.random()*rc.width,y:Math.random()*rc.height,s:Math.random()*16+10,v:Math.random()*.8+.3,a:Math.random()*.6+.1,sym:syms[Math.floor(Math.random()*syms.length)]});
+function drawRain(){rctx.clearRect(0,0,rc.width,rc.height);drops.forEach(d=>{rctx.font=d.s+'px Inter';rctx.fillStyle=`rgba(108,99,255,${d.a})`;rctx.fillText(d.sym,d.x,d.y);d.y+=d.v;if(d.y>rc.height+30){d.y=-30;d.x=Math.random()*rc.width;}});requestAnimationFrame(drawRain);}
+drawRain();
+
+/* ── Navbar scroll ── */
+window.addEventListener('scroll',()=>{document.getElementById('nav').classList.toggle('scrolled',scrollY>60);});
+
+/* ── Counter animation ── */
+function animCount(el,target,dur=1800){let start=null;function step(ts){if(!start)start=ts;const p=Math.min((ts-start)/dur,1);el.textContent=Math.round(p*target);if(p<1)requestAnimationFrame(step);}requestAnimationFrame(step);}
+setTimeout(()=>{animCount(document.getElementById('c1'),50);animCount(document.getElementById('c2'),2);animCount(document.getElementById('c3'),10);},400);
+
+/* ── Morphing hero text ── */
+const morphWords=['Instant Cash','Real Returns','Smart Money','True Freedom','Your Future'];let mIdx=0;
+const mEl=document.getElementById('morphTarget');
+setInterval(()=>{mEl.style.opacity=0;mEl.style.transform='translateY(-12px)';setTimeout(()=>{mEl.textContent=morphWords[mIdx=(mIdx+1)%morphWords.length];mEl.style.transition='opacity .5s,transform .5s';mEl.style.opacity=1;mEl.style.transform='translateY(0)';},400);},3000);
+
+/* ── Hero card live price tick ── */
+let heroP=20;
+setInterval(()=>{heroP+=(Math.random()-.45)*.4;heroP=Math.max(15,heroP);const el=document.getElementById('heroPrice');el.textContent='₹'+heroP.toFixed(1);el.style.color=Math.random()>.4?'var(--green)':'var(--red)';setTimeout(()=>el.style.color='',600);},2200);
+let heroF=68;
+setInterval(()=>{if(heroF<100){heroF+=Math.random()*2;const el=document.getElementById('heroFundPct');const bar=document.getElementById('heroFundBar');el.textContent=Math.min(100,Math.round(heroF))+'%';bar.style.width=Math.min(100,heroF)+'%';}},3000);
+
+/* ── Ticker ── */
+const stats=Store_getPlatformStats();
+const tickItems=[`🟢 Platform Online`,`👥 ${stats.totalUsers} Users`,`📋 ${stats.activeShifts} Active Shifts`,`💰 ₹${stats.totalVolume.toLocaleString('en-IN')} Volume`,`✅ ${stats.completedShifts} Shifts Settled`,`⭐ 4.7 Avg Rating`,`📈 14.8% Avg ROI`,`⚡ Instant Settlement`,`🏦 ₹${stats.totalFees.toLocaleString('en-IN')} Fees Collected`];
+const tt=document.getElementById('tickerTrack');
+tt.innerHTML=[...tickItems,...tickItems].map(s=>`<span class="ticker-item">${s}</span>`).join('<span class="ticker-sep">·</span>');
+
+/* ── Live market feed ── */
+const shifts=Store_getShifts(s=>['listing','funding'].includes(s.status));
+const mf=document.getElementById('marketFeed');
+const platforms={Zomato:'🛵',Swiggy:'🍕',Ola:'🚗',Uber:'🚕',Porter:'📦'};
+let mfPrices={};
+function renderFeed(){mf.innerHTML=shifts.slice(0,4).map(sh=>{const ai=(7.5+(sh.estimatedEarning/300)).toFixed(1);const p=(sh.estimatedEarning*sh.tokenizedPct/100/10*(mfPrices[sh.id]||1)).toFixed(1);const up=Math.random()>.4;const hot=sh.fundingPct>60;return`<div class="mf-item"><div class="mf-avatar">${platforms[sh.platform]||'📦'}</div><div class="mf-body"><div class="mf-name">${sh.name}</div><div class="mf-meta">${sh.workerId} · ${sh.platform}</div></div><div class="mf-bar"><div class="mf-bar-track"><div class="mf-bar-fill" style="width:${sh.fundingPct}%"></div></div><div class="mf-pct">${sh.fundingPct}% funded</div></div>${hot?'<div class="hot-tag">🔥 HOT</div>':''}<div class="ai-score">AI ${ai}</div><div class="mf-right"><div class="mf-price" style="color:${up?'var(--green)':'var(--red)'}">₹${p}</div><div class="mf-tick ${up?'tick-up':'tick-dn'}">${up?'▲':'▼'} ${(Math.random()*1.2).toFixed(1)}%</div></div></div>`}).join('');}
+renderFeed();
+setInterval(()=>{shifts.forEach(s=>{mfPrices[s.id]=(mfPrices[s.id]||1)+((Math.random()-.45)*.015);});renderFeed();},2500);
+
+/* ── 3D tilt card ── */
+const tc=document.getElementById('tiltCard');
+tc.parentElement.addEventListener('mousemove',e=>{const r=tc.getBoundingClientRect();const x=((e.clientX-r.left)/r.width-.5)*22;const y=-((e.clientY-r.top)/r.height-.5)*22;tc.style.transform=`perspective(800px) rotateX(${y}deg) rotateY(${x}deg) scale(1.04)`;});
+tc.parentElement.addEventListener('mouseleave',()=>{tc.style.transform='';});
+
+/* ── Scroll reveal ── */
+const obs=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in');}),{threshold:.12});
+document.querySelectorAll('.reveal,.reveal-l,.reveal-r').forEach(el=>obs.observe(el));
+
+/* ── Calculator ── */
+let wE=700,wP=20,iI=500,iE=700;
+const fmt=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+function wCalc(v,t){if(t==='earn')wE=+v;else wP=+v;document.getElementById('wEL').textContent=fmt(wE);document.getElementById('wPL').textContent=wP+'%';const tv=wE*wP/100;const fee=tv*.02;document.getElementById('wTV').textContent=fmt(tv);document.getElementById('wFee').textContent='₹'+fee.toFixed(2);document.getElementById('wKeep').textContent=fmt(wE*(100-wP)/100);document.getElementById('wUp').textContent=fmt(tv-fee);}
+function iCalc(v,t){if(t==='inv')iI=+v;else iE=+v;document.getElementById('iIL').textContent=fmt(iI);document.getElementById('iEL').textContent=fmt(iE);const own=(iI/iE*100).toFixed(1);const gross=iE*own/100;const fee=gross*.02;document.getElementById('iOwn').textContent=own+'%';document.getElementById('iGross').textContent=fmt(gross);document.getElementById('iFee').textContent=fmt(fee);document.getElementById('iNet').textContent=fmt(gross-fee);}
+</script>
+</body>
+</html>

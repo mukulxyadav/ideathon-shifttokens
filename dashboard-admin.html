@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard – ShiftTokens</title>
+  <link rel="stylesheet" href="dashboard.css" />
+  <style>
+    .form-input{width:100%;background:rgba(255,255,255,0.04);border:1.5px solid var(--border2);border-radius:var(--radius-sm);padding:11px 14px;color:var(--text);font-size:14px;font-family:'Inter',sans-serif;outline:none;transition:var(--trans);}
+    .form-input:focus{border-color:var(--accent);}
+
+    /* Confirm modal */
+    .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);backdrop-filter:blur(8px);z-index:9999;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:var(--trans);}
+    .modal-overlay.open{opacity:1;visibility:visible;}
+    .modal-box{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-lg);padding:36px;max-width:400px;width:90%;box-shadow:var(--shadow);transform:scale(.95);transition:var(--trans);}
+    .modal-overlay.open .modal-box{transform:none;}
+    .notif{padding:12px 16px;border-radius:var(--radius-sm);font-size:13px;margin:12px 0;font-weight:500;}
+    .notif-success{background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.25);color:var(--green);}
+
+    /* Live feed */
+    .live-feed-item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border2);animation:feedSlide .4s ease both;}
+    .live-feed-item:last-child{border-bottom:none;}
+    @keyframes feedSlide{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+    .feed-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+    .feed-dot-green{background:var(--green);}
+    .feed-dot-blue {background:var(--accent2);}
+    .feed-dot-orange{background:var(--orange);}
+    .feed-dot-red{background:var(--red);}
+    .feed-bod{flex:1}
+    .feed-title{font-size:13px;font-weight:500;}
+    .feed-time{font-size:11px;color:var(--text3);}
+    .feed-amt{font-size:13px;font-weight:700;}
+
+    /* Analytics chart */
+    .chart-container{height:180px;position:relative;}
+    .platform-bar-row{display:flex;align-items:center;gap:12px;margin-bottom:10px;}
+    .platform-bar-label{width:80px;font-size:12px;color:var(--text2);}
+    .platform-bar-track{flex:1;height:8px;background:var(--border2);border-radius:4px;overflow:hidden;}
+    .platform-bar-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width 1s ease;}
+    .platform-bar-val{width:48px;text-align:right;font-size:12px;font-weight:700;}
+
+    /* Health indicator */
+    .health-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border2);}
+    .health-row:last-child{border-bottom:none;}
+    .health-name{font-size:13px;font-weight:500;}
+    .health-status{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;}
+    .health-dot{width:8px;height:8px;border-radius:50%;animation:pulseDot 2s infinite;}
+    @keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.4}}
+    .health-ok{color:var(--green);}
+    .health-ok .health-dot{background:var(--green);}
+    .health-warn{color:var(--orange);}
+    .health-warn .health-dot{background:var(--orange);}
+  </style>
+</head>
+<body>
+  <div id="topbar"></div>
+  <nav class="sidebar">
+    <div class="sidebar-label">Dashboard</div>
+    <div class="nav-item active" onclick="showTab('overview')"><span class="ni-icon">🏠</span> Overview</div>
+    <div class="nav-item" onclick="showTab('users')"><span class="ni-icon">👥</span> Users</div>
+    <div class="nav-item" onclick="showTab('shifts')"><span class="ni-icon">📋</span> Shifts</div>
+    <div class="nav-item" onclick="showTab('transactions')"><span class="ni-icon">💸</span> Transactions</div>
+    <div class="nav-item" onclick="showTab('analytics')"><span class="ni-icon">📊</span> Analytics</div>
+    <div class="sidebar-label">System</div>
+    <div class="nav-item" onclick="showTab('health')"><span class="ni-icon">⚙️</span> System Health</div>
+    <div class="nav-item" onclick="showTab('settings')"><span class="ni-icon">🛠️</span> Settings</div>
+    <div class="nav-item" onclick="logout()"><span class="ni-icon">🚪</span> Logout</div>
+  </nav>
+  <main class="main-content" id="mainContent"></main>
+
+  <!-- Confirm modal -->
+  <div class="modal-overlay" id="confOverlay">
+    <div class="modal-box">
+      <div style="font-size:28px;margin-bottom:12px" id="confIcon">⚠️</div>
+      <div style="font-size:18px;font-weight:700;margin-bottom:8px" id="confTitle">Confirm Action</div>
+      <div style="font-size:14px;color:var(--text2);margin-bottom:24px" id="confMsg">Are you sure?</div>
+      <div style="display:flex;gap:10px">
+        <button class="btn btn-outline" style="flex:1" onclick="document.getElementById('confOverlay').classList.remove('open')">Cancel</button>
+        <button class="btn btn-red" style="flex:1" id="confBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="store.js"></script>
+  <script src="auth.js"></script>
+  <script src="notifications.js"></script>
+  <script>
+  let SESSION = requireAuth('admin');
+  if (!SESSION) throw new Error('Not authenticated');
+
+  // Render admin topbar
+  function renderAdminTopbar() {
+    const stats = Store_getPlatformStats();
+    document.getElementById('topbar').innerHTML = `
+      <a href="index.html" class="tb-logo"><span class="tb-logo-icon">⬡</span> ShiftTokens <span style="font-size:11px;color:var(--text3);font-weight:400;margin-left:4px">Admin</span></a>
+      <div style="margin-left:16px;display:flex;align-items:center;gap:6px;background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.25);padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;color:var(--green)">
+        <span class="pulse-dot" style="width:6px;height:6px;background:var(--green);border-radius:50%;display:inline-block;animation:pulseDot 2s infinite"></span> Web3 API Sync
+      </div>
+      <div class="tb-right">
+        ${renderBellIcon('admin')}
+        <span style="font-size:12px;color:var(--green);font-weight:700;background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.2);border-radius:20px;padding:4px 12px">🟢 System Online</span>
+        <span class="tb-avatar">${SESSION.data.avatar}</span>
+        <span class="tb-name">${SESSION.data.name}</span>
+        <span class="tb-role-badge tb-role-admin">Admin</span>
+        <button class="tb-logout" onclick="logout()">Logout</button>
+      </div>`;
+    // auto-push admin notifs
+    if (stats.pendingKYC > 0) Notif_push('admin','warning','⚠️ KYC Pending',`${stats.pendingKYC} investor(s) awaiting KYC approval.`);
+    if (stats.suspended > 0) Notif_push('admin','info','👥 Users Suspended',`${stats.suspended} account(s) are currently suspended.`);
+  }
+  renderAdminTopbar();
+
+  let liveInterval = null;
+
+  function showTab(name) {
+    clearInterval(liveInterval);
+    document.querySelectorAll('.nav-item').forEach(el=>el.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(el=>{ if(el.textContent.trim().toLowerCase().includes(name))el.classList.add('active'); });
+    const mc = document.getElementById('mainContent');
+    if (name==='overview')     { mc.innerHTML = renderOverview();  setTimeout(drawVolChart,100); startLiveFeed(); }
+    if (name==='users')        mc.innerHTML = renderUsers('');
+    if (name==='shifts')       mc.innerHTML = renderShifts();
+    if (name==='transactions') mc.innerHTML = renderTransactions();
+    if (name==='analytics')    { mc.innerHTML = renderAnalytics(); setTimeout(drawAnalyticsCharts,150); }
+    if (name==='health')       mc.innerHTML = renderHealth();
+    if (name==='settings')     mc.innerHTML = renderSettings();
+  }
+
+  // ── OVERVIEW ─────────────────────────────────────────────────────────────
+  function renderOverview() {
+    const s = Store_getPlatformStats();
+    const recent = Store_getTransactions().slice(0,6);
+    return `
+      <div class="page-title">Platform Overview</div>
+      <p class="page-sub">Live metrics as of ${new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true})}</p>
+      <div class="stat-row stat-cols-4">
+        <div class="stat-card"><div class="sc-label">👥 Total Users</div><div class="sc-value">${s.totalUsers}</div><div class="sc-trend up">⬡ ${s.workers}W / ${s.investors}I</div></div>
+        <div class="stat-card"><div class="sc-label">📋 Active Shifts</div><div class="sc-value gr">${s.activeShifts}</div><div class="sc-trend up">${s.completedShifts} completed</div></div>
+        <div class="stat-card"><div class="sc-label">💰 Total Volume</div><div class="sc-value">${fmt(s.totalVolume)}</div><div class="sc-trend up">All-time</div></div>
+        <div class="stat-card"><div class="sc-label">🏦 Revenue (Fees)</div><div class="sc-value" style="color:var(--green)">${fmt(s.totalFees)}</div><div class="sc-trend up">2% per settlement</div></div>
+      </div>
+      ${s.pendingKYC>0 ? `<div style="background:rgba(255,140,66,0.08);border:1px solid rgba(255,140,66,0.25);border-radius:var(--radius-sm);padding:14px 18px;margin-bottom:20px;font-size:14px;color:var(--orange)">⏳ <strong>${s.pendingKYC} investor(s)</strong> awaiting KYC approval. <a href="#" onclick="showTab('users');return false" style="color:var(--accent2);font-weight:700">Review now →</a></div>` : ''}
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📊 Investment Volume</div></div>
+          <div class="chart-container"><canvas id="volChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">⚡ Live Transaction Feed</div>
+            <span class="badge badge-green" style="animation:pulseDot 1.5s infinite">● LIVE</span>
+          </div>
+          <div id="liveFeed">Loading…</div>
+        </div>
+      </div>
+      <div class="stat-row stat-cols-3">
+        <div class="stat-card" style="background:rgba(108,99,255,0.06)"><div class="sc-label">✅ Completed Shifts</div><div class="sc-value" style="color:var(--accent)">${s.completedShifts}</div></div>
+        <div class="stat-card" style="background:rgba(255,140,66,0.06)"><div class="sc-label">⏳ Pending KYC</div><div class="sc-value" style="color:var(--orange)">${s.pendingKYC}</div></div>
+        <div class="stat-card" style="background:rgba(255,77,106,0.06)"><div class="sc-label">🚫 Suspended</div><div class="sc-value" style="color:var(--red)">${s.suspended}</div></div>
+      </div>`;
+  }
+
+  function startLiveFeed() {
+    let offset = 0;
+    function refresh() {
+      const all = Store_getTransactions().slice(offset, offset+6);
+      const feedEl = document.getElementById('liveFeed');
+      if (!feedEl) { clearInterval(liveInterval); return; }
+      const typeMap = { invest:'feed-dot-blue',return:'feed-dot-green',upfront:'feed-dot-blue',payout:'feed-dot-green',refund:'feed-dot-red' };
+      feedEl.innerHTML = all.length===0
+        ? '<p style="color:var(--text3);font-size:13px">No activity yet.</p>'
+        : all.map(t=>`
+          <div class="live-feed-item">
+            <div class="feed-dot ${typeMap[t.type]||'feed-dot-orange'}"></div>
+            <div class="feed-bod"><div class="feed-title">${t.desc}</div><div class="feed-time">${t.from} → ${t.to} · ${t.time}</div></div>
+            <div class="feed-amt" style="color:${t.to==='platform'?'var(--red)':'var(--green)'}">+${fmt(t.amount)}</div>
+          </div>`).join('');
+    }
+    refresh();
+    liveInterval = setInterval(() => { const max = Store_getTransactions().length; offset = (offset+1)%Math.max(1,max-5); refresh(); }, 4000);
+  }
+
+  // ── USERS ─────────────────────────────────────────────────────────────────
+  function renderUsers(filter) {
+    const all = Store_getAllUsers().filter(u=>u.role!=='admin');
+    const visible = filter ? all.filter(u=>u.name.toLowerCase().includes(filter)||u.username.includes(filter)) : all;
+    return `
+      <div class="page-title">Users</div>
+      <p class="page-sub">Manage all workers and investors</p>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">All Users (${visible.length} / ${all.length})</div>
+          <input class="form-input" style="max-width:220px" placeholder="🔍 Search…" oninput="updateUserFilter(this.value)" value="${filter||''}" />
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>User</th><th>Role</th><th>Platform</th><th>Balance/Wallet</th><th>Status</th><th>KYC</th><th>Joined</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${visible.map(u=>`
+              <tr>
+                <td><div class="avatar-chip"><div class="avatar-emoji">${u.avatar}</div><div><div>${u.name}</div><div style="font-size:11px;color:var(--text3)">${u.email||u.username}</div></div></div></td>
+                <td><span class="badge ${u.role==='worker'?'badge-orange':'badge-blue'}">${u.role}</span></td>
+                <td>${u.platform||'—'}</td>
+                <td><strong>${fmt(u.balance||u.walletBalance||0)}</strong></td>
+                <td>${userStatusBadge(u.status)}</td>
+                <td>${u.kycVerified?'<span class="badge badge-green">✓ KYC</span>':'<span class="badge badge-orange">Pending</span>'}</td>
+                <td style="color:var(--text3)">${u.joinedDate}</td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap">
+                  ${u.status==='suspended'
+                    ? `<button class="btn btn-green btn-sm" onclick="askConf('restore','${u.username}','${u.name}')">Restore</button>`
+                    : `<button class="btn btn-red btn-sm" onclick="askConf('suspend','${u.username}','${u.name}')">Suspend</button>`}
+                  ${!u.kycVerified?`<button class="btn btn-primary btn-sm" onclick="askConf('kyc','${u.username}','${u.name}')">Approve KYC</button>`:''}
+                  <button class="btn btn-outline btn-sm" onclick="viewUser('${u.username}')">View</button>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table></div>
+      </div>`;
+  }
+  function updateUserFilter(v) { document.getElementById('mainContent').innerHTML=renderUsers(v); }
+  function viewUser(u) { showToast('info','User Profile',`Viewing ${u}'s detailed profile (feature coming soon).`); }
+
+  // ── SHIFTS ────────────────────────────────────────────────────────────────
+  function renderShifts() {
+    const all = Store_getShifts();
+    return `
+      <div class="page-title">Shifts</div>
+      <p class="page-sub">All shifts on the platform (${all.length} total)</p>
+      <div class="card"><div class="table-wrap"><table>
+        <thead><tr><th>Shift</th><th>Worker</th><th>Platform</th><th>Est. Earning</th><th>Funded</th><th>Status</th><th>Investors</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${all.map(sh=>`
+            <tr>
+              <td><strong>${sh.name}</strong><div style="font-size:11px;color:var(--text3)">${sh.id}</div></td>
+              <td>${sh.workerId}</td>
+              <td>${sh.platform}</td>
+              <td>${fmt(sh.estimatedEarning)}</td>
+              <td>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <div style="flex:1;min-width:80px"><div class="prog-bar"><div class="prog-fill" style="width:${sh.fundingPct}%"></div></div></div>
+                  <span style="font-size:12px;font-weight:700">${sh.fundingPct}%</span>
+                </div>
+              </td>
+              <td>${shiftStatusBadge(sh.status)}</td>
+              <td>${sh.investors.length}</td>
+              <td style="display:flex;gap:6px;flex-wrap:wrap">
+                ${sh.status==='listing'?`<button class="btn btn-primary btn-sm" onclick="askConf('approve','${sh.id}','${sh.name}')">Approve</button>`:''}
+                ${['funding','active'].includes(sh.status)?`<button class="btn btn-green btn-sm" onclick="simComplete('${sh.id}')">✓ Simulate Complete</button>`:''}
+                ${!['completed','cancelled'].includes(sh.status)?`<button class="btn btn-red btn-sm" onclick="askConf('cancel-shift','${sh.id}','${sh.name}')">Cancel</button>`:''}
+              </td>
+            </tr>`).join('')}
+        </tbody>
+      </table></div></div>`;
+  }
+
+  function simComplete(shiftId) {
+    const sh=Store_getShift(shiftId); if(!sh) return;
+    const actual=Math.round(sh.estimatedEarning*(0.9+Math.random()*0.2));
+    const r=Store_completeShift(shiftId,actual);
+    if(r.ok){ showToast('success','✅ Shift Completed',`"${sh.name}" settled at ${fmt(actual)} actual earnings.`); showTab('shifts'); }
+  }
+
+  // ── TRANSACTIONS ──────────────────────────────────────────────────────────
+  function renderTransactions() {
+    const all = Store_getTransactions();
+    const vol = all.filter(t=>t.type==='invest').reduce((a,t)=>a+t.amount,0);
+    const fees = all.reduce((a,t)=>a+(t.fee||0),0);
+    return `
+      <div class="page-title">Transactions</div>
+      <p class="page-sub">All ${all.length} transactions on the platform</p>
+      <div class="stat-row stat-cols-3">
+        <div class="stat-card"><div class="sc-label">Total Transactions</div><div class="sc-value">${all.length}</div></div>
+        <div class="stat-card"><div class="sc-label">Total Volume</div><div class="sc-value gr">${fmt(vol)}</div></div>
+        <div class="stat-card"><div class="sc-label">Total Fees</div><div class="sc-value" style="color:var(--green)">${fmt(fees)}</div></div>
+      </div>
+      <div class="card"><div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>Type</th><th>From</th><th>To</th><th>Description</th><th>Amount</th><th>Fee</th><th>Date</th></tr></thead>
+        <tbody>
+          ${all.map(t=>`
+            <tr>
+              <td style="font-size:11px;color:var(--text3)">${t.id}</td>
+              <td>${txnTypeBadge(t.type)}</td>
+              <td>${t.from}</td>
+              <td>${t.to}</td>
+              <td style="font-size:13px">
+                <div>${t.desc}</div>
+                <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:rgba(0,229,160,0.8);margin-top:4px" title="Verified on Web3">⬡ Tx: 0x${btoa(t.id).replace(/=/g,'').toLowerCase()}${t.amount}de... ↗</div>
+              </td>
+              <td><strong style="color:${t.to==='platform'||t.type==='invest'?'var(--red)':'var(--green)'}">₹${t.amount}</strong></td>
+              <td style="color:var(--text3)">₹${(t.fee||0).toFixed(2)}</td>
+              <td style="color:var(--text3)">${t.time}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table></div></div>`;
+  }
+
+  // ── ANALYTICS ─────────────────────────────────────────────────────────────
+  function renderAnalytics() {
+    const s = Store_getPlatformStats();
+    const platforms = {};
+    s.allShifts.forEach(sh=>{platforms[sh.platform]=(platforms[sh.platform]||0)+1;});
+    const maxP = Math.max(...Object.values(platforms),1);
+    const totalInv = s.allUsers.filter(u=>u.role==='investor').reduce((a,u)=>a+(u.totalInvested||0),0);
+    const totalRet = s.allUsers.filter(u=>u.role==='investor').reduce((a,u)=>a+(u.totalReturns||0),0);
+    const avgRoi = totalInv>0?(totalRet/totalInv*100).toFixed(1):'0.0';
+    return `
+      <div class="page-title">Analytics</div>
+      <p class="page-sub">Platform insights and KPIs</p>
+      <div class="stat-row stat-cols-4">
+        <div class="stat-card"><div class="sc-label">📈 Avg Investor ROI</div><div class="sc-value gr">${avgRoi}%</div></div>
+        <div class="stat-card"><div class="sc-label">🏆 Completion Rate</div><div class="sc-value" style="color:var(--green)">${s.completedShifts+s.activeShifts>0?Math.round(s.completedShifts/(s.completedShifts+s.activeShifts)*100):0}%</div></div>
+        <div class="stat-card"><div class="sc-label">💵 Avg Shift Value</div><div class="sc-value">${fmt(s.allShifts.reduce((a,sh)=>a+sh.estimatedEarning,0)/Math.max(1,s.allShifts.length))}</div></div>
+        <div class="stat-card"><div class="sc-label">⬡ Avg Funding</div><div class="sc-value">${Math.round(s.allShifts.reduce((a,s)=>a+s.fundingPct,0)/Math.max(1,s.allShifts.length))}%</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Shifts by Platform</div>
+          ${Object.entries(platforms).map(([p,v])=>`
+            <div class="platform-bar-row">
+              <div class="platform-bar-label">${p}</div>
+              <div class="platform-bar-track"><div class="platform-bar-fill" style="width:${Math.round(v/maxP*100)}%"></div></div>
+              <div class="platform-bar-val">${v}</div>
+            </div>`).join('')}
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Revenue Breakdown</div>
+          <div class="chart-container"><canvas id="analyticsChart"></canvas></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="margin-bottom:16px">Worker Leaderboard</div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Rank</th><th>Worker</th><th>Shifts</th><th>Tokens Sold</th><th>Total Earnings</th><th>Rating</th></tr></thead>
+          <tbody>
+            ${s.allUsers.filter(u=>u.role==='worker').sort((a,b)=>(b.balance||0)-(a.balance||0)).map((u,i)=>`
+              <tr>
+                <td style="font-weight:700;color:${i===0?'var(--orange)':i===1?'var(--text2)':'var(--text3)'}">${['🥇','🥈','🥉'][i]||i+1}</td>
+                <td><div class="avatar-chip"><div class="avatar-emoji">${u.avatar}</div><div>${u.name}</div></div></td>
+                <td>${u.totalShifts||0}</td>
+                <td>${u.tokensSold||0}</td>
+                <td class="gr"><strong>${fmt(u.balance||0)}</strong></td>
+                <td>⭐ ${u.rating}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table></div>
+      </div>`;
+  }
+
+  function drawAnalyticsCharts() {
+    const canvas = document.getElementById('analyticsChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+    const W=canvas.width, H=canvas.height;
+    const labels=['Mon','Tue','Wed','Thu','Fri','Sat','Today'];
+    const data=[120,230,180,420,380,550,820];
+    const max=Math.max(...data,1);
+    ctx.clearRect(0,0,W,H);
+    // line chart
+    ctx.beginPath();
+    data.forEach((v,i)=>{
+      const x=40+i*(W-60)/6; const y=H-24-(v/max)*(H-40);
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle='rgba(0,229,160,0.8)'; ctx.lineWidth=2.5; ctx.lineJoin='round'; ctx.stroke();
+    // fill
+    ctx.lineTo(40+(data.length-1)*(W-60)/6,H-24); ctx.lineTo(40,H-24); ctx.closePath();
+    const g=ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,'rgba(0,229,160,0.25)'); g.addColorStop(1,'rgba(0,229,160,0)');
+    ctx.fillStyle=g; ctx.fill();
+    // dots & labels
+    data.forEach((v,i)=>{
+      const x=40+i*(W-60)/6; const y=H-24-(v/max)*(H-40);
+      ctx.beginPath(); ctx.arc(x,y,3,0,2*Math.PI); ctx.fillStyle='var(--green)'; ctx.fill();
+      ctx.fillStyle='#8891b8'; ctx.font='10px Inter'; ctx.textAlign='center';
+      ctx.fillText(labels[i],x,H-6);
+    });
+  }
+
+  function drawVolChart() {
+    const canvas = document.getElementById('volChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+    const W=canvas.width, H=canvas.height;
+    const data=[45,120,78,200,165,320,280];
+    const labels=['Mon','Tue','Wed','Thu','Fri','Sat','Today'];
+    const max=Math.max(...data,1);
+    ctx.clearRect(0,0,W,H);
+    const bw=(W-60)/data.length;
+    data.forEach((v,i)=>{
+      const x=30+i*bw+bw*0.1; const bh=(v/max)*(H-40); const y=H-24-bh;
+      const g=ctx.createLinearGradient(0,y,0,H-24);
+      g.addColorStop(0,'rgba(108,99,255,0.85)'); g.addColorStop(1,'rgba(0,212,255,0.3)');
+      ctx.beginPath(); ctx.roundRect(x,y,bw*0.8,bh,4); ctx.fillStyle=i===6?g:'rgba(108,99,255,0.25)'; ctx.fill();
+      ctx.fillStyle='#8891b8'; ctx.font='10px Inter'; ctx.textAlign='center';
+      ctx.fillText(labels[i],x+bw*0.4,H-6);
+    });
+  }
+
+  // ── SYSTEM HEALTH ─────────────────────────────────────────────────────────
+  function renderHealth() {
+    const latency=Math.round(12+Math.random()*8);
+    return `
+      <div class="page-title">System Health</div>
+      <p class="page-sub">Live platform status</p>
+      <div class="stat-row stat-cols-4">
+        <div class="stat-card" style="background:rgba(0,229,160,0.04)"><div class="sc-label">API Latency</div><div class="sc-value" style="color:var(--green)">${latency}ms</div><div class="sc-trend up">Excellent</div></div>
+        <div class="stat-card"><div class="sc-label">Uptime</div><div class="sc-value" style="color:var(--green)">99.97%</div></div>
+        <div class="stat-card"><div class="sc-label">Active Sessions</div><div class="sc-value">3</div></div>
+        <div class="stat-card"><div class="sc-label">Storage Used</div><div class="sc-value">${(JSON.stringify(Store_get()).length/1024).toFixed(1)}KB</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="margin-bottom:16px">Service Status</div>
+        ${[
+          ['Payment Gateway',true,'All transactions processing normally'],
+          ['KYC Service',true,'Active'],
+          ['AI Pricing Engine',true,'Scoring live shifts'],
+          ['Notification Service',true,'Push notifications active'],
+          ['Settlement Engine',true,'Auto-settlement every 10 mins'],
+          ['Data Persistence',true,'localStorage sync active'],
+        ].map(([name,ok,detail])=>`
+          <div class="health-row">
+            <div><div class="health-name">${name}</div><div style="font-size:12px;color:var(--text3)">${detail}</div></div>
+            <div class="health-status ${ok?'health-ok':'health-warn'}"><div class="health-dot"></div>${ok?'Operational':'Degraded'}</div>
+          </div>`).join('')}
+      </div>`;
+  }
+
+  // ── SETTINGS ──────────────────────────────────────────────────────────────
+  function renderSettings() {
+    return `
+      <div class="page-title">Settings</div>
+      <p class="page-sub">Platform configuration and maintenance</p>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Platform Config</div>
+          <div class="mini-stat"><span>Platform Fee</span><strong class="gr">2%</strong></div>
+          <div class="mini-stat"><span>Min Token Size</span><strong>₹50</strong></div>
+          <div class="mini-stat"><span>Max Tokenize %</span><strong>80%</strong></div>
+          <div class="mini-stat"><span>Settlement Cycle</span><strong>Instant</strong></div>
+          <div class="mini-stat"><span>KYC Required</span><strong style="color:var(--green)">Yes (Investors)</strong></div>
+          <div class="mini-stat"><span>AI Scoring</span><strong style="color:var(--green)">Active</strong></div>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">⚠️ Danger Zone</div>
+          <p style="font-size:13px;color:var(--text3);margin-bottom:16px">These actions cannot be undone and will affect all users on the platform.</p>
+          <button class="btn btn-red full-w" onclick="askConf('reset','','Reset All Demo Data')">🗑️ Reset All Demo Data</button>
+        </div>
+      </div>`;
+  }
+
+  // ── Action dispatchers ────────────────────────────────────────────────────
+  let pendingAction = null;
+  function askConf(action, id, label) {
+    const msgs = {
+      suspend:      [`⛔ Suspend ${label}?`,`This will immediately block ${label} from logging in and any active sessions will be terminated.`,'Suspend User','btn-red'],
+      restore:      [`✅ Restore ${label}?`,`This will re-activate ${label}'s account.`,'Restore','btn-green'],
+      kyc:          [`✅ Approve KYC for ${label}?`,`This will verify ${label} as an investor and allow them to invest.`,'Approve KYC','btn-primary'],
+      approve:      [`✅ Approve shift "${label}"?`,'Shift will move to funding status and appear on the investor marketplace.','Approve','btn-primary'],
+      'cancel-shift':[`❌ Cancel shift "${label}"?`,'All investors will be automatically refunded.','Cancel Shift','btn-red'],
+      reset:        ['🗑️ Reset ALL data?','This cannot be undone. All users, shifts, and transactions will be reset to demo state.','Yes, Reset','btn-red'],
+    };
+    const [title,msg,btnLabel,btnCls]=msgs[action]||['Confirm','Are you sure?','Confirm','btn-red'];
+    document.getElementById('confTitle').textContent=title;
+    document.getElementById('confMsg').textContent=msg;
+    document.getElementById('confBtn').textContent=btnLabel;
+    document.getElementById('confBtn').className=`btn ${btnCls}`;
+    document.getElementById('confIcon').textContent={suspend:'⛔',restore:'✅',kyc:'🆔',approve:'✅','cancel-shift':'❌',reset:'🗑️'}[action]||'⚠️';
+    document.getElementById('confOverlay').classList.add('open');
+    pendingAction={action,id};
+    document.getElementById('confBtn').onclick=execConf;
+  }
+  function execConf() {
+    const {action,id}=pendingAction||{};
+    document.getElementById('confOverlay').classList.remove('open');
+    if(action==='suspend')      { Store_suspendUser(id); showToast('warning','User Suspended',`${id} has been suspended.`); showTab('users'); }
+    if(action==='restore')      { Store_restoreUser(id); showToast('success','User Restored',`${id} is now active.`); showTab('users'); }
+    if(action==='kyc')          { Store_approveKYC(id);  showToast('success','KYC Approved',`${id} is now KYC verified.`);  showTab('users'); }
+    if(action==='approve')      { Store_approveShift(id); showToast('success','Shift Approved','Shift is now on the marketplace.'); showTab('shifts'); }
+    if(action==='cancel-shift') { Store_cancelShift(id);  showToast('success','Shift Cancelled','All investors refunded.'); showTab('shifts'); }
+    if(action==='reset')        { Store_reset(); }
+  }
+
+  // ── Badges ────────────────────────────────────────────────────────────────
+  function userStatusBadge(s) {
+    const m={active:'badge-green',suspended:'badge-red',kyc_pending:'badge-orange'};
+    const l={active:'Active',suspended:'Suspended',kyc_pending:'KYC Pending'};
+    return `<span class="badge ${m[s]||'badge-purple'}">${l[s]||s}</span>`;
+  }
+  function shiftStatusBadge(s){
+    const m={listing:'badge-purple',funding:'badge-orange',active:'badge-blue',completed:'badge-green',cancelled:'badge-red'};
+    const l={listing:'Listing',funding:'Funding',active:'Active ⬡',completed:'✓ Completed',cancelled:'Cancelled'};
+    return `<span class="badge ${m[s]||'badge-purple'}">${l[s]||s}</span>`;
+  }
+  function txnTypeBadge(t){
+    const m={invest:'badge-blue',return:'badge-green',upfront:'badge-orange',payout:'badge-green',refund:'badge-purple'};
+    const l={invest:'Invest',return:'Return',upfront:'Upfront',payout:'Payout',refund:'Refund'};
+    return `<span class="badge ${m[t]||'badge-purple'}">${l[t]||t}</span>`;
+  }
+
+  // Boot
+  showTab('overview');
+  </script>
+</body>
+</html>

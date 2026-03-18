@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Investor Dashboard – ShiftTokens</title>
+  <link rel="stylesheet" href="dashboard.css" />
+  <style>
+    .form-group{margin-bottom:16px;}
+    .form-label{font-size:13px;font-weight:500;color:var(--text2);margin-bottom:6px;display:block;}
+    .form-input{width:100%;background:rgba(255,255,255,0.04);border:1.5px solid var(--border2);border-radius:var(--radius-sm);padding:12px 16px;color:var(--text);font-size:14px;font-family:'Inter',sans-serif;outline:none;transition:var(--trans);}
+    .form-input:focus{border-color:var(--accent2);}
+
+    /* Wallet pill */
+    .wallet-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);border-radius:50px;padding:6px 18px;font-size:14px;font-weight:700;color:var(--accent2);}
+
+    /* Market card */
+    .market-card{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:20px;transition:var(--trans);display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden;}
+    .market-card:hover{border-color:var(--border);box-shadow:var(--glow);}
+    .market-card.hot-shift::before{content:'🔥 HOT';position:absolute;top:12px;right:12px;background:rgba(255,140,66,0.15);border:1px solid rgba(255,140,66,0.35);color:var(--orange);font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;letter-spacing:1px;}
+    .ai-score-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.2);border-radius:8px;padding:6px 10px;}
+    .ai-score-val{font-size:18px;font-weight:800;color:var(--green);font-family:'Space Grotesk',sans-serif;}
+    .ai-score-lbl{font-size:10px;color:var(--text3);font-weight:600;}
+    .risk-meter{display:flex;gap:3px;align-items:center;}
+    .risk-dot{width:8px;height:8px;border-radius:50%;background:var(--border2);}
+    .risk-dot.filled-low   {background:var(--green);}
+    .risk-dot.filled-med   {background:var(--orange);}
+    .risk-dot.filled-high  {background:var(--red);}
+    .market-ticker{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;}
+    .ticker-up{background:rgba(0,229,160,0.1);color:var(--green);}
+    .ticker-dn{background:rgba(255,77,106,0.1);color:var(--red);}
+    .price-tick{display:inline-block;transition:color .3s;font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;}
+
+    /* Invest modal */
+    .invest-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);backdrop-filter:blur(8px);z-index:9999;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:var(--trans);}
+    .invest-overlay.open{opacity:1;visibility:visible;}
+    .invest-modal{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-lg);padding:40px;max-width:460px;width:90%;position:relative;transform:scale(.97);transition:var(--trans);box-shadow:var(--shadow),var(--glow);}
+    .invest-overlay.open .invest-modal{transform:none;}
+    .im-close{position:absolute;top:14px;right:14px;background:rgba(255,255,255,0.06);border:1px solid var(--border2);border-radius:50%;width:30px;height:30px;cursor:pointer;color:var(--text2);display:flex;align-items:center;justify-content:center;font-size:14px;transition:var(--trans);}
+    .im-close:hover{background:rgba(255,77,106,0.1);color:var(--red);}
+    .im-summary{background:rgba(0,212,255,0.05);border:1px solid rgba(0,212,255,0.15);border-radius:var(--radius-sm);padding:16px;margin:16px 0;}
+    .im-row{display:flex;justify-content:space-between;font-size:14px;padding:5px 0;}
+    .im-row span{color:var(--text2);}
+    .quick-invest-btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+    .qi-btn{padding:7px 14px;border-radius:20px;font-size:12px;font-weight:700;background:rgba(108,99,255,0.1);border:1px solid rgba(108,99,255,0.25);color:var(--accent);cursor:pointer;transition:var(--trans);font-family:'Inter',sans-serif;}
+    .qi-btn:hover{background:rgba(108,99,255,0.2);}
+
+    /* Portfolio donut */
+    .donut-wrap{display:flex;align-items:center;gap:24px;flex-wrap:wrap;}
+    .donut-canvas{position:relative;width:140px;height:140px;flex-shrink:0;}
+    .donut-canvas canvas{position:absolute;inset:0;}
+    .donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+    .donut-val{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;}
+    .donut-lbl{font-size:10px;color:var(--text3);}
+    .donut-legend{display:flex;flex-direction:column;gap:8px;}
+    .legend-item{display:flex;align-items:center;gap:8px;font-size:12px;}
+    .legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+
+    .notif{padding:12px 16px;border-radius:var(--radius-sm);font-size:13px;margin-bottom:12px;font-weight:500;}
+    .notif-success{background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.25);color:var(--green);}
+    .notif-error{background:rgba(255,77,106,0.08);border:1px solid rgba(255,77,106,0.25);color:var(--red);}
+    .chart-container{height:180px;position:relative;}
+  </style>
+</head>
+<body>
+  <div id="topbar"></div>
+  <nav class="sidebar">
+    <div class="sidebar-label">Menu</div>
+    <div class="nav-item active" onclick="showTab('overview')"><span class="ni-icon">🏠</span> Overview</div>
+    <div class="nav-item" onclick="showTab('market')"><span class="ni-icon">📊</span> Token Market</div>
+    <div class="nav-item" onclick="showTab('portfolio')"><span class="ni-icon">💼</span> My Portfolio</div>
+    <div class="nav-item" onclick="showTab('returns')"><span class="ni-icon">📈</span> Returns</div>
+    <div class="nav-item" onclick="showTab('history')"><span class="ni-icon">📜</span> History</div>
+    <div class="sidebar-label">Account</div>
+    <div class="nav-item" onclick="showTab('profile')"><span class="ni-icon">👤</span> Profile</div>
+    <div class="nav-item" onclick="logout()"><span class="ni-icon">🚪</span> Logout</div>
+  </nav>
+  <main class="main-content" id="mainContent"></main>
+
+  <!-- Invest Modal -->
+  <div class="invest-overlay" id="investOverlay">
+    <div class="invest-modal">
+      <button class="im-close" onclick="closeModal()">✕</button>
+      <div style="font-size:18px;font-weight:700;margin-bottom:2px">💼 Invest in Shift</div>
+      <div style="font-size:13px;color:var(--text2);margin-bottom:2px" id="imShiftLabel">—</div>
+      <div style="font-size:12px;color:var(--text3);margin-bottom:10px" id="imWorkerBio">—</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+        <span id="imRisk">—</span>
+        <span id="imAI">—</span>
+        <span class="badge badge-green" id="imRate">—</span>
+      </div>
+      <div class="quick-invest-btns" id="qibtns"></div>
+      <input type="number" class="form-input" id="investAmt" placeholder="Enter amount in ₹" oninput="updateInvest()" />
+      <div class="im-summary">
+        <div class="im-row"><span>Est. Shift Earning</span><strong id="im-earn">—</strong></div>
+        <div class="im-row"><span>Your Investment</span><strong id="im-inv">—</strong></div>
+        <div class="im-row"><span>% of Shift Owned</span><strong id="im-own">—</strong></div>
+        <div class="im-row"><span>Your Wallet After</span><strong id="im-wallet">—</strong></div>
+        <div class="im-row"><span style="color:var(--green);font-weight:700">📈 Est. Return (post fee)</span><strong id="im-ret" style="color:var(--green);font-size:16px">—</strong></div>
+      </div>
+      <div id="investError"   style="display:none" class="notif notif-error"></div>
+      <div id="investSuccess" style="display:none" class="notif notif-success"></div>
+      <button class="btn btn-primary full-w" style="margin-bottom:0" id="investConfirmBtn" onclick="confirmInvest()">Confirm Investment →</button>
+      <p style="font-size:12px;color:var(--text3);text-align:center;margin-top:8px">Returns are automatically settled after shift completion.</p>
+    </div>
+  </div>
+
+  <script src="store.js"></script>
+  <script src="auth.js"></script>
+  <script src="notifications.js"></script>
+  <script>
+  let SESSION = requireAuth('investor');
+  if (!SESSION) throw new Error('Not authenticated');
+
+  function renderTopbarInv(s) {
+    const bar = document.getElementById('topbar');
+    bar.innerHTML = `
+      <a href="index.html" class="tb-logo"><span class="tb-logo-icon">⬡</span> ShiftTokens</a>
+      <div style="margin-left:16px;display:flex;align-items:center;gap:6px;background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.25);padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;color:var(--green)">
+        <span class="pulse-dot" style="width:6px;height:6px;background:var(--green);border-radius:50%;display:inline-block;animation:pulseDot 2s infinite"></span> Web3 API Sync
+      </div>
+      <div class="tb-right">
+        ${renderBellIcon(s.username)}
+        <span class="tb-avatar">${s.avatar}</span>
+        <span class="tb-name">${s.name}</span>
+        <span class="tb-role-badge tb-role-${s.role}">Investor</span>
+        <button class="tb-logout" onclick="logout()">Logout</button>
+      </div>`;
+  }
+  renderTopbarInv(SESSION.data);
+
+  let activeModalShiftId = null;
+  let activeModalEarn    = 0;
+  let tickerInterval     = null;
+  const liveMultipliers  = {};  // shiftId → current multiplier
+
+  function showTab(name) {
+    SESSION = requireAuth('investor');
+    if (!SESSION) return;
+    clearInterval(tickerInterval);
+    document.querySelectorAll('.nav-item').forEach(el=>el.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(el=>{ if(el.textContent.trim().toLowerCase().includes(name))el.classList.add('active'); });
+    const mc = document.getElementById('mainContent');
+    if (name==='overview')  mc.innerHTML = renderOverview(SESSION.data);
+    if (name==='market')    { mc.innerHTML = renderMarket(SESSION.data); startTickers(); }
+    if (name==='portfolio') { mc.innerHTML = renderPortfolio(SESSION.data); setTimeout(drawDonut, 100); }
+    if (name==='returns')   mc.innerHTML = renderReturns(SESSION.data);
+    if (name==='history')   mc.innerHTML = renderHistory(SESSION.data);
+    if (name==='profile')   mc.innerHTML = renderProfile(SESSION.data);
+    if (name==='overview')  setTimeout(drawReturnChart, 100);
+  }
+
+  // ── OVERVIEW ─────────────────────────────────────────────────────────────
+  function renderOverview(u) {
+    const positions = getAllMyPositions(u.username);
+    const active    = positions.filter(p=>!['completed','cancelled'].includes(p.shift.status));
+    const recent    = Store_getTransactions(t=>t.to===u.username||t.from===u.username).slice(0,4);
+    const roi       = u.totalInvested > 0 ? ((u.totalReturns||0)/u.totalInvested*100).toFixed(1) : '0.0';
+    const available = Store_getShifts(s=>['listing','funding'].includes(s.status));
+    return `
+      <div class="page-title">Good ${getGreeting()}, ${u.name.split(' ')[0]}! 📈</div>
+      <p class="page-sub">Your investment portfolio at a glance.</p>
+      <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap">
+        <div class="wallet-pill">💵 Wallet: <span id="liveWallet">${fmt(u.walletBalance||0)}</span></div>
+        <div class="wallet-pill" style="background:rgba(0,229,160,0.1);border-color:rgba(0,229,160,0.3);color:var(--green)">📈 ROI: ${roi}%</div>
+        <div class="wallet-pill" style="background:rgba(255,140,66,0.08);border-color:rgba(255,140,66,0.2);color:var(--orange)">${available.length} shifts available</div>
+      </div>
+      <div class="stat-row stat-cols-4">
+        <div class="stat-card"><div class="sc-label">💵 Wallet Balance</div><div class="sc-value" style="color:var(--accent2)">${fmt(u.walletBalance||0)}</div></div>
+        <div class="stat-card"><div class="sc-label">💰 Total Invested</div><div class="sc-value gr">${fmt(u.totalInvested||0)}</div></div>
+        <div class="stat-card"><div class="sc-label">📈 Total Returns</div><div class="sc-value" style="color:var(--green)">${fmt(u.totalReturns||0)}</div></div>
+        <div class="stat-card"><div class="sc-label">⬡ Active Positions</div><div class="sc-value">${active.length}</div><div class="sc-trend up">↑ Live</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📊 Returns Over Time</div></div>
+          <div class="chart-container"><canvas id="returnChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Active Positions</div><button class="btn btn-primary btn-sm" onclick="showTab('market')">Browse Market →</button></div>
+          ${active.length===0
+            ? '<p style="color:var(--text3);font-size:14px">No active positions. Explore the Token Market!</p>'
+            : `<div class="table-wrap"><table>
+                <thead><tr><th>Shift</th><th>Invested</th><th>Owned</th><th>Status</th></tr></thead>
+                <tbody>${active.map(p=>`
+                  <tr>
+                    <td>${p.shift.name}</td>
+                    <td><strong>${fmt(p.inv.amount)}</strong></td>
+                    <td>${fmtPct(p.inv.ownedPct)}</td>
+                    <td>${statusBadge(p.shift.status)}</td>
+                  </tr>`).join('')}
+                </tbody></table></div>`}
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Recent Activity</div></div>
+        ${recent.length===0
+          ? '<p style="color:var(--text3);font-size:14px">No activity yet.</p>'
+          : recent.map(t=>`
+            <div class="activity-item">
+              <div class="act-icon ${t.type==='return'?'act-green':t.type==='invest'?'act-blue':'act-orange'}">${t.type==='return'?'💸':'⬡'}</div>
+              <div class="act-body"><div class="act-title">${t.desc}</div><div class="act-time">${t.time}</div></div>
+              <div class="act-amount" style="color:${t.to===u.username?'var(--green)':'var(--red)'}"><strong>${t.to===u.username?'+':'-'}${fmt(t.amount)}</strong></div>
+            </div>`).join('')}
+      </div>`;
+  }
+
+  // ── TOKEN MARKET ─────────────────────────────────────────────────────────
+  function renderMarket(u) {
+    const available = Store_getShifts(s=>['listing','funding'].includes(s.status));
+    const cards = available.length===0
+      ? '<div style="grid-column:1/-1;text-align:center;color:var(--text3);padding:48px"><div style="font-size:40px;margin-bottom:12px">📭</div><div>No shifts available right now. Check back soon!</div></div>'
+      : available.map(sh=>{
+          const isHot = sh.fundingPct > 60;
+          const score = Math.min(9.9, (7.0 + (sh.estimatedEarning/200) + (sh.fundingPct/40))).toFixed(1);
+          const risk  = sh.estimatedEarning > 700 ? 'low' : sh.estimatedEarning > 400 ? 'medium' : 'high';
+          const rc    = { low:'filled-low', medium:'filled-med', high:'filled-high' }[risk];
+          const dots  = risk==='low' ? [rc,rc,rc] : risk==='medium' ? [rc,rc,''] : [rc,'',''];
+          const pctLeft = Math.max(0,100-sh.fundingPct);
+          liveMultipliers[sh.id] = liveMultipliers[sh.id] || 1;
+          return `
+            <div class="market-card ${isHot?'hot-shift':''}">
+              <div style="display:flex;align-items:center;gap:12px">
+                <div style="width:44px;height:44px;background:linear-gradient(135deg,rgba(108,99,255,0.3),rgba(0,212,255,0.2));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">
+                  ${sh.platform==='Zomato'?'🛵':sh.platform==='Swiggy'?'🍕':sh.platform==='Ola'?'🚗':'📦'}
+                </div>
+                <div style="flex:1">
+                  <div style="font-weight:700">${sh.name}</div>
+                  <div style="font-size:12px;color:var(--text2)">${sh.workerId} · ${sh.platform} · ${sh.location||'Bangalore'}</div>
+                </div>
+              </div>
+              <div class="prog-bar"><div class="prog-fill" style="width:${sh.fundingPct}%;transition:width 1.5s ease"></div></div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2)">
+                <span>${sh.fundingPct}% funded</span>
+                <span style="color:${pctLeft<20?'var(--red)':pctLeft<50?'var(--orange)':'var(--green)'};font-weight:700">${pctLeft}% left</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                <div class="ai-score-badge"><div class="ai-score-val">${score}</div><div class="ai-score-lbl">AI Score</div></div>
+                <div>
+                  <div style="font-size:10px;color:var(--text3);margin-bottom:3px">RISK</div>
+                  <div class="risk-meter">${dots.map((_,i)=>`<div class="risk-dot ${dots[i]||''}" title="${risk} risk"></div>`).join('')}<span style="font-size:11px;color:var(--text3);margin-left:4px">${risk.charAt(0).toUpperCase()+risk.slice(1)}</span></div>
+                </div>
+                <div style="margin-left:auto">
+                  <div style="font-size:10px;color:var(--text3)">Token Price</div>
+                  <div class="price-tick" id="price-${sh.id}">₹${(sh.estimatedEarning*sh.tokenizedPct/100/10).toFixed(1)}</div>
+                  <span class="market-ticker ticker-up" id="tick-${sh.id}">▲ 0.0%</span>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div>
+                  <div style="font-size:11px;color:var(--text3)">Est. Earning</div>
+                  <div style="font-weight:700;font-size:20px;font-family:'Space Grotesk',sans-serif">${fmt(sh.estimatedEarning)}</div>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="openModal('${sh.id}',${sh.estimatedEarning},'${sh.name}','${sh.workerId}',${sh.fundingPct},'${score}','${risk}')">💼 Invest Now</button>
+              </div>
+            </div>`;
+        }).join('');
+    return `
+      <div class="page-title">Token Market 📊</div>
+      <p class="page-sub">Browse AI-scored shift tokens — real returns on real worker income</p>
+      <div class="stat-row stat-cols-3" style="margin-bottom:20px">
+        <div class="stat-card"><div class="sc-label">💵 Your Wallet</div><div class="sc-value" style="color:var(--accent2)">${fmt(u.walletBalance||0)}</div></div>
+        <div class="stat-card"><div class="sc-label">🔴 Live Shifts</div><div class="sc-value" style="color:var(--green)">${available.length}</div><div class="sc-trend up">Available now</div></div>
+        <div class="stat-card"><div class="sc-label">📈 Avg Return Rate</div><div class="sc-value">14.8%</div><div class="sc-trend up">Last 30 days</div></div>
+      </div>
+      <div class="grid-3">${cards}</div>`;
+  }
+
+  function startTickers() {
+    clearInterval(tickerInterval);
+    tickerInterval = setInterval(() => {
+      Store_getShifts(s=>['listing','funding'].includes(s.status)).forEach(sh => {
+        const el     = document.getElementById('price-'+sh.id);
+        const tickEl = document.getElementById('tick-'+sh.id);
+        if (!el || !tickEl) return;
+        const delta  = (Math.random()-0.45)*0.8;
+        liveMultipliers[sh.id] = (liveMultipliers[sh.id]||1) + delta/100;
+        const base   = sh.estimatedEarning * sh.tokenizedPct / 100 / 10;
+        const price  = (base * (liveMultipliers[sh.id]||1)).toFixed(1);
+        const sign   = delta >= 0;
+        el.textContent = `₹${price}`;
+        el.style.color = sign ? 'var(--green)' : 'var(--red)';
+        tickEl.textContent = `${sign?'▲':'▼'} ${Math.abs(delta).toFixed(1)}%`;
+        tickEl.className   = `market-ticker ${sign?'ticker-up':'ticker-dn'}`;
+      });
+    }, 2500);
+  }
+
+  // ── PORTFOLIO ─────────────────────────────────────────────────────────────
+  function renderPortfolio(u) {
+    const all       = getAllMyPositions(u.username);
+    const active    = all.filter(p=>!['completed','cancelled'].includes(p.shift.status));
+    const completed = all.filter(p=>p.shift.status==='completed');
+    return `
+      <div class="page-title">My Portfolio</div>
+      <p class="page-sub">All your token positions</p>
+      <div class="stat-row stat-cols-3">
+        <div class="stat-card"><div class="sc-label">💵 Wallet</div><div class="sc-value" style="color:var(--accent2)">${fmt(u.walletBalance||0)}</div></div>
+        <div class="stat-card"><div class="sc-label">💰 Total Invested</div><div class="sc-value gr">${fmt(u.totalInvested||0)}</div></div>
+        <div class="stat-card"><div class="sc-label">📈 Total Returns</div><div class="sc-value" style="color:var(--green)">${fmt(u.totalReturns||0)}</div></div>
+      </div>
+      <div class="grid-2" style="margin-bottom:24px">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Portfolio Breakdown</div>
+          <div class="donut-wrap">
+            <div style="position:relative;width:140px;height:140px;flex-shrink:0">
+              <canvas id="donutChart" width="140" height="140"></canvas>
+              <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+                <div style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700">${fmt(u.totalInvested||0)}</div>
+                <div style="font-size:10px;color:var(--text3)">Invested</div>
+              </div>
+            </div>
+            <div class="donut-legend" id="donutLegend"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Position Summary</div>
+          <div class="mini-stat"><span>Total Positions</span><strong>${all.length}</strong></div>
+          <div class="mini-stat"><span>Active</span><strong style="color:var(--accent2)">${active.length}</strong></div>
+          <div class="mini-stat"><span>Completed</span><strong style="color:var(--green)">${completed.length}</strong></div>
+          <div class="mini-stat"><span>Total Invested</span><strong>${fmt(u.totalInvested||0)}</strong></div>
+          <div class="mini-stat"><span>Total Returns</span><strong style="color:var(--green)">${fmt(u.totalReturns||0)}</strong></div>
+          <div class="mini-stat"><span>Net P&L</span><strong class="gr">${fmt((u.totalReturns||0)-(u.totalInvested||0))}</strong></div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:24px">
+        <div class="card-header"><div class="card-title">Active Positions (${active.length})</div></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Shift</th><th>Worker</th><th>Platform</th><th>Invested</th><th>% Owned</th><th>Est. Return</th><th>Status</th></tr></thead>
+          <tbody>
+            ${active.length===0
+              ? '<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:24px">No active investments. Go to Token Market!</td></tr>'
+              : active.map(p=>`
+                <tr>
+                  <td><strong>${p.shift.name}</strong></td>
+                  <td>${p.shift.workerId}</td>
+                  <td>${p.shift.platform}</td>
+                  <td>${fmt(p.inv.amount)}</td>
+                  <td>${fmtPct(p.inv.ownedPct)}</td>
+                  <td style="color:var(--green)">${fmt(p.shift.estimatedEarning*p.inv.ownedPct/100*0.98)}</td>
+                  <td>${statusBadge(p.shift.status)}</td>
+                </tr>`).join('')}
+          </tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Completed (${completed.length})</div></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Shift</th><th>Invested</th><th>Actual Earn</th><th>Net Return</th><th>Date</th></tr></thead>
+          <tbody>
+            ${completed.length===0
+              ? '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:24px">No completed investments yet.</td></tr>'
+              : completed.map(p=>{
+                  const gross=((p.shift.actualEarning||0)*(p.inv.ownedPct/100));
+                  const net=Math.round(gross*0.98);
+                  return `<tr>
+                    <td>${p.shift.name}</td>
+                    <td>${fmt(p.inv.amount)}</td>
+                    <td>${fmt(p.shift.actualEarning||0)}</td>
+                    <td class="gr">+${fmt(net)}</td>
+                    <td style="color:var(--text3)">${p.shift.completedAt||'—'}</td>
+                  </tr>`;
+                }).join('')}
+          </tbody>
+        </table></div>
+      </div>`;
+  }
+
+  function drawDonut() {
+    const canvas = document.getElementById('donutChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const positions = getAllMyPositions(SESSION.username);
+    const platforms = {};
+    positions.forEach(p => {
+      const k = p.shift.platform;
+      platforms[k] = (platforms[k]||0) + p.inv.amount;
+    });
+    const colors = ['#6c63ff','#00d4ff','#00e5a0','#ff8c42','#ff4d6a'];
+    const entries = Object.entries(platforms);
+    const total = entries.reduce((a,[,v])=>a+v,0);
+    if (total===0) return;
+    let angle = -Math.PI/2;
+    ctx.clearRect(0,0,140,140);
+    entries.forEach(([name,val],i) => {
+      const slice = (val/total)*2*Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(70,70);
+      ctx.arc(70,70,62,angle,angle+slice);
+      ctx.closePath();
+      ctx.fillStyle = colors[i%colors.length];
+      ctx.fill();
+      angle += slice;
+    });
+    // Donut hole
+    ctx.beginPath(); ctx.arc(70,70,42,0,2*Math.PI); ctx.fillStyle='#111526'; ctx.fill();
+    // Legend
+    const leg = document.getElementById('donutLegend');
+    if (leg) leg.innerHTML = entries.map(([name,val],i)=>`
+      <div class="legend-item">
+        <div class="legend-dot" style="background:${colors[i%colors.length]}"></div>
+        <span>${name}: <strong>${fmt(val)}</strong></span>
+      </div>`).join('');
+  }
+
+  // ── RETURNS ───────────────────────────────────────────────────────────────
+  function renderReturns(u) {
+    const returnTxns = Store_getTransactions(t=>t.to===u.username&&t.type==='return');
+    return `
+      <div class="page-title">Returns</div>
+      <p class="page-sub">All token settlement returns</p>
+      <div class="stat-row stat-cols-3">
+        <div class="stat-card"><div class="sc-label">📈 Total Returns</div><div class="sc-value gr">${fmt(u.totalReturns||0)}</div></div>
+        <div class="stat-card"><div class="sc-label">✅ Settled Shifts</div><div class="sc-value">${returnTxns.length}</div></div>
+        <div class="stat-card"><div class="sc-label">💵 Wallet Balance</div><div class="sc-value" style="color:var(--accent2)">${fmt(u.walletBalance||0)}</div></div>
+      </div>
+      <div class="card">
+        <div class="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Details</th><th>Returned</th><th>Fee</th><th>Status</th></tr></thead>
+          <tbody>
+            ${returnTxns.length===0
+              ? '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:24px">No returns yet. Invest in shifts to start earning!</td></tr>'
+              : returnTxns.map(t=>`
+                <tr>
+                  <td style="color:var(--text3)">${t.time}</td>
+                  <td>
+                    <div>${t.desc}</div>
+                    <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:rgba(0,229,160,0.8);margin-top:4px" title="Verified on Web3">⬡ Tx: 0x${btoa(t.id).replace(/=/g,'').toLowerCase()}${t.amount}de... ↗</div>
+                  </td>
+                  <td class="gr"><strong>+${fmt(t.amount)}</strong></td>
+                  <td style="color:var(--text3)">₹${(t.fee||0).toFixed(2)}</td>
+                  <td><span class="badge badge-green">✓ Settled</span></td>
+                </tr>`).join('')}
+          </tbody>
+        </table></div>
+      </div>`;
+  }
+
+  // ── HISTORY ───────────────────────────────────────────────────────────────
+  function renderHistory(u) {
+    const all = Store_getTransactions(t=>t.to===u.username||t.from===u.username);
+    return `
+      <div class="page-title">Transaction History</div>
+      <p class="page-sub">All purchases, returns and refunds</p>
+      <div class="card"><div class="table-wrap"><table>
+        <thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Amount</th></tr></thead>
+        <tbody>
+          ${all.length===0
+            ? '<tr><td colspan="4" style="text-align:center;color:var(--text3);padding:24px">No history yet.</td></tr>'
+            : all.map(t=>`
+              <tr>
+                <td style="color:var(--text3)">${t.time}</td>
+                <td>${txnBadge(t.type)}</td>
+                <td>
+                  <div>${t.desc}</div>
+                  <div style="font-family:'Space Grotesk',sans-serif;font-size:11px;color:rgba(0,229,160,0.8);margin-top:4px" title="Verified on Web3">⬡ Tx: 0x${btoa(t.id).replace(/=/g,'').toLowerCase()}${t.amount}de... ↗</div>
+                </td>
+                <td style="color:${t.to===u.username?'var(--green)':'var(--red)'}"><strong>${t.to===u.username?'+':'-'}${fmt(t.amount)}</strong></td>
+              </tr>`).join('')}
+        </tbody>
+      </table></div></div>`;
+  }
+
+  // ── PROFILE ───────────────────────────────────────────────────────────────
+  function renderProfile(u) {
+    const pos = getAllMyPositions(u.username);
+    const roi = u.totalInvested>0 ? ((u.totalReturns||0)/u.totalInvested*100).toFixed(1) : '0.0';
+    return `
+      <div class="page-title">My Profile</div>
+      <div class="grid-2">
+        <div class="card" style="text-align:center">
+          <div style="font-size:64px;margin:20px 0 12px">${u.avatar}</div>
+          <div style="font-size:22px;font-weight:700;margin-bottom:4px">${u.name}</div>
+          <div style="font-size:14px;color:var(--text2);margin-bottom:12px">Token Investor</div>
+          <span class="badge ${u.kycVerified?'badge-green':'badge-orange'}">${u.kycVerified?'✅ KYC Verified':'⏳ KYC Pending'}</span>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:16px">Account Stats</div>
+          <div class="mini-stat"><span>Username</span><strong>${u.username}</strong></div>
+          <div class="mini-stat"><span>Email</span><strong>${u.email}</strong></div>
+          <div class="mini-stat"><span>Wallet Balance</span><strong style="color:var(--accent2)">${fmt(u.walletBalance||0)}</strong></div>
+          <div class="mini-stat"><span>Total Invested</span><strong class="gr">${fmt(u.totalInvested||0)}</strong></div>
+          <div class="mini-stat"><span>Total Returns</span><strong style="color:var(--green)">${fmt(u.totalReturns||0)}</strong></div>
+          <div class="mini-stat"><span>ROI</span><strong class="gr">${roi}%</strong></div>
+          <div class="mini-stat"><span>Total Positions</span><strong>${pos.length}</strong></div>
+          <div class="mini-stat"><span>KYC</span><strong style="color:${u.kycVerified?'var(--green)':'var(--orange)'}">${u.kycVerified?'✅ Verified':'⏳ Pending'}</strong></div>
+          <div class="mini-stat"><span>Since</span><strong>${u.joinedDate}</strong></div>
+        </div>
+      </div>`;
+  }
+
+  // ── Returns chart (canvas) ────────────────────────────────────────────────
+  function drawReturnChart() {
+    const canvas = document.getElementById('returnChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+    const txns = Store_getTransactions(t=>t.to===SESSION.username&&t.type==='return');
+    const data = [0,0,0,0,0,0,0];
+    txns.forEach((t,i) => { data[Math.min(i,6)] += (t.amount||0); });
+    data.reverse();
+    const W=canvas.width,H=canvas.height,max=Math.max(...data,1);
+    ctx.clearRect(0,0,W,H);
+    const labels=['D-6','D-5','D-4','D-3','D-2','Yest','Today'];
+    data.forEach((v,i) => {
+      const x=40+i*(W-50)/7; const bh=(v/max)*(H-40); const y=H-24-bh;
+      const g=ctx.createLinearGradient(0,y,0,H-24);
+      g.addColorStop(0,'rgba(0,229,160,0.9)'); g.addColorStop(1,'rgba(0,229,160,0.1)');
+      ctx.beginPath(); ctx.roundRect(x,y,(W-50)/7*0.7,bh,4);
+      ctx.fillStyle = v>0?g:'rgba(255,255,255,0.04)'; ctx.fill();
+      ctx.fillStyle='#8891b8'; ctx.font='10px Inter'; ctx.textAlign='center';
+      ctx.fillText(labels[i],x+(W-50)/7*0.35,H-6);
+    });
+  }
+
+  // ── Modal ─────────────────────────────────────────────────────────────────
+  function openModal(shiftId,earn,name,workerId,fundingPct,aiScore,risk) {
+    activeModalShiftId=shiftId; activeModalEarn=earn;
+    const u=requireAuth('investor')?.data;
+    document.getElementById('imShiftLabel').textContent=`${name} · ${fmt(earn)} Est.`;
+    document.getElementById('imWorkerBio').textContent=`Worker: ${workerId} · ${fundingPct}% already funded`;
+    document.getElementById('imRisk').innerHTML=`<span style="font-size:12px;color:var(--text2);background:rgba(255,255,255,0.04);padding:3px 8px;border-radius:20px">Risk: <strong>${risk}</strong></span>`;
+    document.getElementById('imAI').innerHTML=`<span style="font-size:12px;background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.2);border-radius:20px;padding:3px 8px;color:var(--green)">AI Score: ${aiScore}</span>`;
+    document.getElementById('imRate').textContent=`Avg 14.8% ROI`;
+    document.getElementById('investAmt').value='';
+    document.getElementById('im-earn').textContent=fmt(earn);
+    ['im-inv','im-own','im-wallet','im-ret'].forEach(id=>document.getElementById(id).textContent='—');
+    document.getElementById('investError').style.display='none';
+    document.getElementById('investSuccess').style.display='none';
+    document.getElementById('investConfirmBtn').disabled=false;
+    document.getElementById('investConfirmBtn').textContent='Confirm Investment →';
+    // Quick invest buttons
+    const qb=document.getElementById('qibtns'); qb.innerHTML='';
+    [100,250,500,1000].forEach(amt=>{
+      if(amt<=(u?.walletBalance||0)){
+        const b=document.createElement('button');
+        b.className='qi-btn'; b.textContent='₹'+amt;
+        b.onclick=()=>{ document.getElementById('investAmt').value=amt; updateInvest(); };
+        qb.appendChild(b);
+      }
+    });
+    document.getElementById('investOverlay').classList.add('open');
+  }
+  function closeModal(){ document.getElementById('investOverlay').classList.remove('open'); }
+  function updateInvest() {
+    const amt=parseFloat(document.getElementById('investAmt').value)||0;
+    const own=(amt/activeModalEarn*100).toFixed(1);
+    const ret=Math.round(amt/activeModalEarn*activeModalEarn*0.98);
+    const u=requireAuth('investor')?.data;
+    document.getElementById('im-inv').textContent=fmt(amt);
+    document.getElementById('im-own').textContent=own+'%';
+    document.getElementById('im-wallet').textContent=fmt((u?.walletBalance||0)-amt);
+    document.getElementById('im-ret').textContent=fmt(ret);
+  }
+  function confirmInvest() {
+    const amt=parseFloat(document.getElementById('investAmt').value)||0;
+    if(amt<=0){showModalError('Enter a valid amount.');return;}
+    const result=Store_investInShift(activeModalShiftId,SESSION.username,amt);
+    if(!result.ok){showModalError(result.error);return;}
+    SESSION=requireAuth('investor');
+    const sucEl=document.getElementById('investSuccess');
+    sucEl.textContent=`✅ Invested ${fmt(amt)}! You own ${fmtPct(result.ownedPct)} of this shift.`;
+    sucEl.style.display='block';
+    document.getElementById('investConfirmBtn').textContent='✅ Invested!';
+    document.getElementById('investConfirmBtn').disabled=true;
+    showToast('success','💰 Investment Made!',`${fmt(amt)} invested. Awaiting shift completion for returns.`);
+    Notif_push(SESSION.username,'invest','⬡ New Position',`You now own ${fmtPct(result.ownedPct)} of a funded shift!`);
+    renderTopbarInv(SESSION.data);
+    setTimeout(()=>{closeModal();showTab('portfolio');},2000);
+  }
+  function showModalError(msg){const el=document.getElementById('investError');el.textContent='⚠️ '+msg;el.style.display='block';}
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  function getAllMyPositions(username) {
+    return Store_getShifts(()=>true).flatMap(sh=>sh.investors.filter(i=>i.investorId===username).map(inv=>({shift:sh,inv})));
+  }
+  function statusBadge(status) {
+    const m={listing:'badge-purple',funding:'badge-orange',active:'badge-blue',completed:'badge-green',cancelled:'badge-red'};
+    const l={listing:'Listing',funding:'Funding',active:'Active',completed:'Completed',cancelled:'Cancelled'};
+    return `<span class="badge ${m[status]||'badge-purple'}">${l[status]||status}</span>`;
+  }
+  function txnBadge(type) {
+    const m={invest:'badge-blue',return:'badge-green',refund:'badge-purple'};
+    const l={invest:'Invested',return:'Return',refund:'Refund'};
+    return `<span class="badge ${m[type]||'badge-purple'}">${l[type]||type}</span>`;
+  }
+
+  // Boot
+  showTab('overview');
+  </script>
+</body>
+</html>
